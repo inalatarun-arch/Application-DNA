@@ -1,7 +1,10 @@
 import Dexie, { type Table } from 'dexie';
+import { installChangeLog } from './changeLog';
 import type {
   AppModule,
   Application,
+  AssistantTask,
+  ChangeEntry,
   Artifact,
   Defect,
   Functionality,
@@ -18,7 +21,7 @@ import type {
 } from './types';
 
 /** Bump together with a new `this.version(n)` block when the schema changes. */
-export const DB_SCHEMA_VERSION = 5;
+export const DB_SCHEMA_VERSION = 6;
 
 export class EihDatabase extends Dexie {
   applications!: Table<Application, string>;
@@ -41,6 +44,8 @@ export class EihDatabase extends Dexie {
   organizationTemplates!: Table<OrganizationTemplate, string>;
   deliveryStories!: Table<DeliveryStory, string>;
   requirementTraces!: Table<RequirementTrace, string>;
+  changeLog!: Table<ChangeEntry, string>;
+  assistantTasks!: Table<AssistantTask, string>;
 
   constructor() {
     super('eih');
@@ -79,6 +84,12 @@ export class EihDatabase extends Dexie {
       deliveryStories: 'id, projectId, status, priority, *requirementIds',
       requirementTraces: 'id, projectId, requirementId, storyId, designComponentId, documentId, *testCaseIds',
     });
+    // v6: change history and the Assistant's saved tasks.
+    this.version(6).stores({
+      changeLog: 'id, at, table, recordId',
+      assistantTasks: 'id, updatedAt',
+    });
+    installChangeLog(this);
   }
 }
 

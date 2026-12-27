@@ -245,6 +245,50 @@ export interface Defect extends BaseEntity {
   aiAnalysis?: string;
 }
 
+// ---------- Change history and Assistant ----------
+
+export interface ChangeEntry {
+  id: ID;
+  at: string;
+  table: string;
+  recordId: ID;
+  action: 'created' | 'updated' | 'deleted';
+  label: string;
+  /** Changed field names, for updates. */
+  fields: string[];
+  actor: 'you' | 'assistant';
+}
+
+export interface AssistantTask {
+  id: ID;
+  createdAt: string;
+  updatedAt: string;
+  title: string;
+  mode: string;
+  turns: AssistantTurn[];
+}
+
+export interface AssistantTurn {
+  id: ID;
+  at: string;
+  role: 'user' | 'assistant';
+  text: string;
+  /** What the Assistant looked at before answering. */
+  steps?: string[];
+  sources?: Array<{ id: ID; label: string; to: string }>;
+  proposals?: AssistantProposal[];
+  /** True when an image was sent with the question. The image itself is not stored. */
+  hadImage?: boolean;
+}
+
+export interface AssistantProposal {
+  id: ID;
+  type: 'add_requirement' | 'add_test_cases' | 'log_defect' | 'save_impact' | 'remember';
+  summary: string;
+  data: Record<string, unknown>;
+  status: 'pending' | 'approved' | 'rejected';
+}
+
 export interface SettingRecord {
   key: string;
   value: unknown;

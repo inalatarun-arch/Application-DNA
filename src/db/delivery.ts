@@ -1,6 +1,8 @@
 import { db, newId, nowIso } from './db';
 import { defaultFrdHeadings } from '@/lib/fddTemplate';
-import type { DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryApproval, OrganizationTemplate, DeliveryStory, RequirementTrace } from './types';
+import { approvedRoles, missingRoles } from '@/lib/approvals';
+import { getSetting, setSetting } from './settings';
+import type { DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryApproval, OrganizationTemplate, DeliveryStory, RequirementTrace } from './types';
 
 export const DEFAULT_APPROVAL_MATRIX = [
   { role: 'business-analyst' as const, label: 'Business Analyst' },
@@ -11,6 +13,17 @@ export const DEFAULT_APPROVAL_MATRIX = [
 ];
 export const DEFAULT_FRD = ['# Business Overview','# Scope','# Current Process','# Future Process','# Functional Requirements','# Non-Functional Requirements','# Assumptions','# Risks','# Process Diagrams','# Security','# Reporting','# Approval Sign-off'];
 export const DEFAULT_TDD = ['# Architecture','# Components','# Data Design','# APIs','# Integrations','# Error Handling','# Deployment','# Security','# Performance'];
+
+const APPROVAL_ROLES_KEY = 'studio.approvalRoles';
+
+/** The roles whose approval a document needs. Defaults to the whole matrix. */
+export async function getRequiredRoles(): Promise<DeliveryApprovalRole[]> {
+  const all = DEFAULT_APPROVAL_MATRIX.map((r) => r.role as DeliveryApprovalRole);
+  const saved = await getSetting<DeliveryApprovalRole[]>(APPROVAL_ROLES_KEY, all);
+  const known = all.filter((r) => saved.includes(r));
+  return known.length ? known : all;
+}
+export const setRequiredRoles = (roles: DeliveryApprovalRole[]) => setSetting(APPROVAL_ROLES_KEY, roles);
 
 /** Keeps the stored FRD template on the five-section FDD headings; a template the user edited is left alone. */
 export async function ensureDefaultTemplates(): Promise<void> {
@@ -58,9 +71,12 @@ export async function decideDocument(documentId:string,role:DeliveryApproval['ro
   const d=await db.deliveryDocuments.get(documentId); if(!d) throw new Error('Document not found.');
   if(!approverName.trim()) throw new Error('Approver name is required.');
   const now=nowIso();
+  const required=await getRequiredRoles();
   await db.transaction('rw',[db.deliveryDocuments,db.deliveryApprovals],async()=>{
     await db.deliveryApprovals.add({id:newId(),documentId,version:d.version,role,approverName:approverName.trim(),decision,comment:comment.trim(),decidedAt:now,createdAt:now,updatedAt:now});
-    await db.deliveryDocuments.update(documentId,{status:decision==='approved'?'approved':'rejected',updatedAt:now});
+    const approved=approvedRoles(await db.deliveryApprovals.where('documentId').equals(documentId).toArray(),d.version);
+    const status=decision==='rejected'?'rejected':missingRoles(required,approved).length?'in-review':'approved';
+    await db.deliveryDocuments.update(documentId,{status,updatedAt:now});
   });
 }
 

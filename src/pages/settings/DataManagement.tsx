@@ -29,6 +29,8 @@ const TABLE_LABELS: Record<string, string> = {
   artifacts: 'Artifacts',
   testCases: 'Test cases',
   defects: 'Defects',
+  changeLog: 'Change history entries',
+  assistantTasks: 'Assistant tasks',
   settings: 'Settings',
 };
 

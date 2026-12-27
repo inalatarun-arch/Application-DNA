@@ -1,4 +1,5 @@
 import { db, DB_SCHEMA_VERSION } from './db';
+import { withoutChangeLog } from './changeLog';
 import { getApiKey, setApiKey } from '@/services/apiKeyStore';
 import { PROVIDER_IDS, type ProviderId } from '@/config/providers';
 import { decryptSecrets, encryptSecrets, isEncryptedSecrets, type EncryptedSecrets } from '@/lib/backupCrypto';
@@ -152,13 +153,15 @@ export async function restoreBackup(backup: BackupFile, options: { restoreApiKey
       keys = { ...backup.secrets };
     }
   }
-  await db.transaction('rw', db.tables, async () => {
-    for (const table of db.tables) {
-      await table.clear();
-      const rows = backup.tables[table.name];
-      if (rows?.length) await table.bulkPut(rows);
-    }
-  });
+  await withoutChangeLog(() =>
+    db.transaction('rw', db.tables, async () => {
+      for (const table of db.tables) {
+        await table.clear();
+        const rows = backup.tables[table.name];
+        if (rows?.length) await table.bulkPut(rows);
+      }
+    }),
+  );
   for (const p of PROVIDER_IDS) {
     const key = keys[SECRET_FIELD[p]];
     if (key) await setApiKey(key, p);

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bug, CheckCircle2, ClipboardList, Loader2, Plus, Sparkles, X } from 'lucide-react';
+import { Bug, CheckCircle2, ClipboardList, Loader2, Plus, Rocket, Sparkles, X } from 'lucide-react';
+import ReleaseTab from './testing/ReleaseTab';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusBadge from '@/components/ui/StatusBadge';
 import EmptyState from '@/components/ui/EmptyState';
@@ -15,7 +16,7 @@ import type { Defect, Requirement, TechnicalComponent, TestCase, TestLevel, Test
 import { cn } from '@/lib/cn';
 import { useReveal } from '@/lib/motion';
 
-type Tab = 'tests' | 'rtm' | 'defects';
+type Tab = 'tests' | 'rtm' | 'defects' | 'release';
 type RtmFilter = 'all' | 'unmapped' | 'failing';
 
 const LEVELS: TestLevel[] = ['unit', 'sit', 'regression', 'uat'];
@@ -108,11 +109,13 @@ export default function TestingPage() {
           { id: 'tests', label: 'Test cases', icon: ClipboardList, count: tests?.length },
           { id: 'rtm', label: 'RTM', icon: CheckCircle2 },
           { id: 'defects', label: 'Defects', icon: Bug, count: defects?.length },
+          { id: 'release', label: 'Release', icon: Rocket },
         ]}
       />
 
       <TabPanel id={tab}>
         <div ref={panelRef} className="space-y-6">
+          {tab === 'release' && <ReleaseTab />}
           {tab === 'tests' && (
             <>
               <StatStrip

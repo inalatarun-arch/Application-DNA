@@ -18,6 +18,9 @@ import ProjectsPage from '@/pages/projects/ProjectsPage';
 import ProjectWorkspace from '@/pages/projects/ProjectWorkspace';
 import TestingPage from '@/pages/TestingPage';
 import CopilotPage from '@/pages/CopilotPage';
+import AssistantPage from '@/pages/AssistantPage';
+import InsightsPage from '@/pages/InsightsPage';
+import HistoryPage from '@/pages/HistoryPage';
 import StudioPage from '@/pages/studio/StudioPage';
 import { migrateLegacyDelivery } from '@/db/deliveryMigration';
 
@@ -49,6 +52,9 @@ export default function App() {
         <Route path="studio" element={<StudioPage />} />
         <Route path="testing" element={<TestingPage />} />
         <Route path="copilot" element={FEATURES.copilot ? <CopilotPage /> : <Navigate to="/" replace />} />
+        <Route path="assistant" element={<AssistantPage />} />
+        <Route path="alerts" element={<InsightsPage />} />
+        <Route path="history" element={<HistoryPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route
           path="*"

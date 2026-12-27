@@ -25,6 +25,11 @@ npm run build      # type-check + production build into dist/
 - [Application DNA Product & User Guide](docs/APPLICATION-DNA-PRODUCT-USER-GUIDE.md) — product overview, capabilities, user workflows, AI behavior, operating guidance, current limitations and recommended BA lifecycle.
 
 ## What's new in this version
+- **Assistant**: ask about the repository or ask it to draft requirements, test cases, defects and impact assessments. Nothing is saved until you approve it. Supports screenshots, one-off screen capture, dictation where the browser offers it, saved tasks and a short memory.
+- **Alerts**: rule-based checks for gaps and risks (no AI).
+- **Change history**: every create, update and delete, with the Assistant's changes marked.
+- **Sign-off**: a document is approved only when every required role has approved.
+- **Release** (Testing page): readiness checklist, release notes and JUnit XML result import.
 - **Bulk application import**: on the Applications page, *Import from file* reads one file that lists many applications (spreadsheet/CSV columns are mapped automatically without AI; documents, PDFs, images and notes are read by the AI), shows every application for review, matches existing ones by name, and saves them in one go. Tick *Also extract modules, screens, functionalities and technical components* to read a long specification section by section (Word files keep their headings and tables) and build the detailed knowledge for every application, including integrations, database objects and API endpoints, with a per-application review before anything is saved. Sections about test cases, defects, approvals and appendices are skipped.
 - **Prompts** are centralised in `src/prompts/`, with JSON repair, retries and cut-off detection.
 - **Application Extractor** has a review screen: accept, reject or ask Gemini to change items before they are saved.

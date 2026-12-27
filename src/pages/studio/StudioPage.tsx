@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, Download, FileText, History, Loader2, RefreshCw, Sparkles, Table2, Users, XCircle } from 'lucide-react';
+import { approvedRoles, missingRoles } from '@/lib/approvals';
 import { db, newId, nowIso } from '@/db/db';
 import {
-  DEFAULT_APPROVAL_MATRIX, buildRtm, createDocument, decideDocument, ensureDefaultTemplates, restoreDocumentVersion,
+  DEFAULT_APPROVAL_MATRIX, buildRtm, getRequiredRoles, setRequiredRoles, createDocument, decideDocument, ensureDefaultTemplates, restoreDocumentVersion,
   saveDocumentVersion, saveGeneratedStories, submitDocument,
 } from '@/db/delivery';
 import type { DeliveryApproval, DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryStory, Requirement, RequirementTrace } from '@/db/types';
@@ -71,6 +72,13 @@ export default function StudioPage() {
   const doc = docs.find((d) => d.type === type);
   const fddDoc = docs.find((d) => d.type === 'frd');
   const approvals = useLiveQuery(() => (doc ? db.deliveryApprovals.where('documentId').equals(doc.id).sortBy('createdAt') : Promise.resolve([] as DeliveryApproval[])), [doc?.id], [] as DeliveryApproval[]);
+  const requiredRoles = useLiveQuery(getRequiredRoles, [], [] as DeliveryApprovalRole[]);
+  const signedOff = approvedRoles(approvals, doc?.version ?? 0);
+  const waitingFor = missingRoles(requiredRoles, signedOff).map((r) => DEFAULT_APPROVAL_MATRIX.find((m) => m.role === r)?.label ?? r);
+  const toggleRole = (r: DeliveryApprovalRole) => {
+    const next = requiredRoles.includes(r) ? requiredRoles.filter((x) => x !== r) : [...requiredRoles, r];
+    if (next.length) void setRequiredRoles(next);
+  };
   const versions = useLiveQuery(() => (doc ? db.deliveryDocumentVersions.where('documentId').equals(doc.id).sortBy('version').then((v) => v.reverse()) : Promise.resolve([] as DeliveryDocumentVersion[])), [doc?.id, doc?.version], [] as DeliveryDocumentVersion[]);
   const reqs = useLiveQuery(() => (projectId ? db.requirements.where('projectId').equals(projectId).toArray() : Promise.resolve([] as Requirement[])), [projectId], [] as Requirement[]);
   const stories = useLiveQuery(() => (projectId ? db.deliveryStories.where('projectId').equals(projectId).toArray() : Promise.resolve([] as DeliveryStory[])), [projectId], [] as DeliveryStory[]);
@@ -251,6 +259,16 @@ export default function StudioPage() {
             <section className="card">
               <h2 className="font-semibold">Approval</h2>
               <p className="mt-2 text-sm">Status: {doc?.status ?? 'draft'}{dirty ? ' (unsaved edits)' : ''}</p>
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer">Needs sign-off from {requiredRoles.length} {requiredRoles.length === 1 ? 'role' : 'roles'}</summary>
+                {DEFAULT_APPROVAL_MATRIX.map((r) => (
+                  <label key={r.role} className="mt-1 flex items-center gap-2">
+                    <input type="checkbox" checked={requiredRoles.includes(r.role)} disabled={requiredRoles.length === 1 && requiredRoles.includes(r.role)} onChange={() => toggleRole(r.role)} />
+                    {r.label}
+                  </label>
+                ))}
+              </details>
+              {doc?.status === 'in-review' && waitingFor.length > 0 && <p className="mt-2 text-xs">Waiting for: {waitingFor.join(', ')}</p>}
               {doc?.status === 'draft' && <button type="button" className="btn btn-primary mt-3 w-full" disabled={dirty} onClick={() => void submitDocument(doc.id)}>Submit for approval</button>}
               {doc?.status === 'draft' && dirty && <p className="mt-1 text-xs text-on-surface-variant">Save a version before submitting.</p>}
               {doc?.status === 'in-review' && (
