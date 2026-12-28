@@ -188,7 +188,7 @@ export interface Requirement extends BaseEntity {
 
 export type ArtifactKind =
   | 'transcript' | 'meeting-notes' | 'impact-assessment'
-  | 'frd' | 'tdd' | 'diagram' | 'rtm' | 'other';
+  | 'frd' | 'tdd' | 'diagram' | 'rtm' | 'delivery-pack' | 'other';
 
 export interface ApprovalRecord {
   role: 'business-analyst' | 'business-owner' | 'application-owner' | 'technical-architect' | 'project-sponsor';
@@ -277,16 +277,113 @@ export interface AssistantTurn {
   steps?: string[];
   sources?: Array<{ id: ID; label: string; to: string }>;
   proposals?: AssistantProposal[];
+  /** The specialist that answered, for assistant turns. */
+  mode?: string;
   /** True when an image was sent with the question. The image itself is not stored. */
   hadImage?: boolean;
 }
 
 export interface AssistantProposal {
   id: ID;
-  type: 'add_requirement' | 'add_test_cases' | 'log_defect' | 'save_impact' | 'remember';
+  type: 'add_requirement' | 'add_test_cases' | 'log_defect' | 'save_impact' | 'save_pack' | 'create_ticket' | 'remember';
   summary: string;
   data: Record<string, unknown>;
   status: 'pending' | 'approved' | 'rejected';
+}
+
+/** A specialist the user defined, on top of the built-in ones. */
+export interface CustomAgent extends BaseEntity {
+  name: string;
+  instructions: string;
+  /** Lookup actions this agent may use. */
+  tools: string[];
+  /** Kinds of change it may propose. */
+  proposals: AssistantProposal['type'][];
+}
+
+/** One AI request, for the usage report and the monthly limit. */
+export interface AiUsageEntry {
+  id: ID;
+  at: string;
+  /** YYYY-MM */
+  month: string;
+  feature: string;
+  provider: string;
+  model: string;
+  promptTokens: number;
+  outputTokens: number;
+  /** True when the provider did not report usage and the counts come from text length. */
+  estimated: boolean;
+}
+
+/** One timed piece of work, done by hand or with the app. */
+export interface TimingEntry extends BaseEntity {
+  activity: string;
+  method: 'manual' | 'app';
+  minutes: number;
+  note: string;
+}
+
+// ---------- Connections to other tools ----------
+
+export type ExternalSystem = 'jira' | 'azure' | 'servicenow' | 'confluence' | 'sharepoint' | 'github';
+
+/** Ties one record here to its counterpart in another tool. */
+export interface ExternalLink extends BaseEntity {
+  entity: 'requirement' | 'defect' | 'document';
+  entityId: ID;
+  projectId: ID;
+  system: ExternalSystem;
+  key: string;
+  url: string;
+  title: string;
+  status: string;
+  syncedAt: string;
+}
+
+/** Ties a technical component to a file in a GitHub repository. */
+export interface CodeLink extends BaseEntity {
+  componentId: ID;
+  applicationId: ID;
+  /** owner/name */
+  repo: string;
+  branch: string;
+  path: string;
+  /** Newest commit that touched the file, as of `checkedAt`. */
+  commitSha: string;
+  commitAt: string;
+  commitMessage: string;
+  checkedAt: string;
+  /** Commit the documentation was last confirmed against. */
+  reviewedSha: string;
+}
+
+/** One automated test run or build, kept so traceability can show when a result was obtained. */
+export interface TestRun extends BaseEntity {
+  projectId: ID;
+  source: 'junit' | 'github';
+  name: string;
+  url: string;
+  commit: string;
+  ranAt: string;
+  outcome: 'passed' | 'failed' | 'running' | 'other';
+  results: Array<{ testCaseId: ID; status: 'passed' | 'failed' }>;
+  unmatched: number;
+}
+
+/** A local change waiting to be sent to the team workspace. */
+export interface OutboxEntry {
+  /** table|recordId */
+  key: string;
+  table: string;
+  recordId: ID;
+  at: string;
+}
+
+/** Server revision last seen for a record. */
+export interface SyncRevision {
+  key: string;
+  rev: number;
 }
 
 export interface SettingRecord {

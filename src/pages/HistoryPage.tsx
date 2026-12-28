@@ -6,15 +6,10 @@ import { MAX_CHANGES } from '@/db/changeLog';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import PageSkeleton from '@/components/ui/Skeleton';
+import { kindOf } from '@/lib/recordKinds';
 import { formatDateTime } from '@/lib/format';
 
 const PAGE = 100;
-const KIND: Record<string, string> = {
-  applications: 'Application', modules: 'Module', screens: 'Screen', screenMedia: 'Screen image', functionalities: 'Functionality',
-  technicalComponents: 'Component', projects: 'Project', requirements: 'Requirement', artifacts: 'Artifact', testCases: 'Test case',
-  defects: 'Defect', meetings: 'Meeting', candidates: 'Suggestion', deliveryDocuments: 'Document', deliveryDocumentVersions: 'Document version',
-  deliveryApprovals: 'Approval', organizationTemplates: 'Template', deliveryStories: 'Story', requirementTraces: 'Trace link',
-};
 
 export default function HistoryPage() {
   const [shown, setShown] = useState(PAGE);
@@ -50,7 +45,7 @@ export default function HistoryPage() {
             {data.rows.map((c) => (
               <li key={c.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5">
                 <span className="min-w-0 flex-1 basis-64">
-                  <span className="text-on-surface-variant">{KIND[c.table] ?? c.table} {c.action}: </span>
+                  <span className="text-on-surface-variant">{kindOf(c.table)} {c.action}: </span>
                   <span className="break-words font-medium">{c.label}</span>
                   {c.fields.length > 0 && <span className="block text-label-md font-normal text-on-surface-variant">Changed {c.fields.join(', ')}</span>}
                 </span>

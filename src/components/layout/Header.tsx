@@ -3,7 +3,9 @@ import { Building2, Menu, Moon, Search, Sun } from 'lucide-react';
 import Logo from '@/components/brand/Logo';
 import { useTheme } from '@/context/ThemeContext';
 import { useWorkspace } from '@/db/settings';
+import { useTeam } from '@/hooks/useTeam';
 import GeminiStatusPill from './GeminiStatusPill';
+import SyncPill from './SyncPill';
 
 interface Props {
   isMobile: boolean;
@@ -17,6 +19,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 export default function Header({ isMobile, onOpenMenu, onOpenSearch }: Props) {
   const { theme, toggleTheme } = useTheme();
   const [workspace] = useWorkspace();
+  const team = useTeam().config.workspace;
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-outline-variant bg-surface/85 px-4 backdrop-blur-md md:px-8">
@@ -30,12 +33,12 @@ export default function Header({ isMobile, onOpenMenu, onOpenSearch }: Props) {
       )}
 
       <Link
-        to="/settings#workspace"
+        to={team ? '/team' : '/settings#workspace'}
         title="Active workspace"
         className="hidden max-w-[220px] items-center gap-2 rounded px-2 py-1.5 text-body-md text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface md:inline-flex"
       >
         <Building2 size={16} aria-hidden className="shrink-0" />
-        <span className="truncate">{workspace.name}</span>
+        <span className="truncate">{team?.name ?? workspace.name}</span>
       </Link>
 
       <div className="flex-1" />
@@ -52,6 +55,7 @@ export default function Header({ isMobile, onOpenMenu, onOpenSearch }: Props) {
         <kbd className="hidden rounded border border-outline-variant px-1.5 font-mono text-label-md md:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
 
+      <SyncPill />
       <GeminiStatusPill />
 
       <button

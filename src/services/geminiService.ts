@@ -11,6 +11,7 @@ import { getVaultSnapshot } from '@/lib/vault';
 import { parseJsonLoose } from '@/lib/jsonRepair';
 import { getAiSettings } from '@/db/settings';
 import type { AiFeature } from '@/config/ai';
+import { beforeAiCall, recordUsage } from './aiMeter';
 import { safeTrim } from '@/lib/safeValue';
 import { GeminiBlockedError, GeminiEmptyResponseError, GeminiError, GeminiTruncatedError, KeyLockedError, describeError, isGeminiError, type GeminiErrorCode } from './aiErrors';
 
@@ -102,8 +103,9 @@ const headers = (apiKey: string): HeadersInit => {
   const h: Record<string, string> = { 'Content-Type': 'application/json' };
   // Header (not ?key=) keeps the key out of URLs, history and proxy logs.
   if (apiKey) h['x-goog-api-key'] = apiKey;
-  const { url, token } = getProxy();
+  const { url, token, workspace } = getProxy();
   if (url && token && !apiKey) h.Authorization = `Bearer ${token}`;
+  if (url && workspace && !apiKey) h['X-Workspace'] = workspace;
   return h;
 };
 
@@ -157,8 +159,10 @@ export async function toGeminiError(res: Response): Promise<GeminiError> {
 
   try {
     const body = (await res.json()) as {
-      error?: { message?: string; status?: string; details?: Array<Record<string, unknown>> };
+      error?: string | { message?: string; status?: string; details?: Array<Record<string, unknown>> };
     };
+    // The connector gateway answers with a plain sentence meant for the person.
+    if (typeof body.error === 'string') return new GeminiError(res.status === 401 ? 'INVALID_KEY' : 'LIMIT', body.error, { httpStatus: res.status });
     const e = body.error;
     if (e) {
       message = e.message ?? message;
@@ -306,8 +310,13 @@ function usageOf(raw: RawResponse): GenerateResult['usage'] {
 
 /** Single-shot text generation. */
 export async function generateText(prompt: Prompt, opts: GenerateOptions = {}): Promise<GenerateResult> {
+  await beforeAiCall();
   const other = getActiveProvider();
-  if (other !== 'gemini') return providerGenerateText(other, prompt, opts);
+  if (other !== 'gemini') {
+    const r = await providerGenerateText(other, prompt, opts);
+    recordUsage(other, r.model, opts.feature, r.usage, prompt, r.text);
+    return r;
+  }
   const apiKey = requireKey();
   const { model, temperature, fallbackModels } = await resolveModel(opts);
   const started = performance.now();
@@ -330,6 +339,7 @@ export async function generateText(prompt: Prompt, opts: GenerateOptions = {}): 
   }
 
   const latencyMs = Math.round(performance.now() - started);
+  recordUsage('gemini', answeredBy, opts.feature, usageOf(raw), prompt);
   const { text, finishReason } = extractGeminiResponse(raw);
   reportSuccess(answeredBy, latencyMs);
   return { text, model: answeredBy, latencyMs, finishReason, usage: usageOf(raw) };
@@ -337,8 +347,13 @@ export async function generateText(prompt: Prompt, opts: GenerateOptions = {}): 
 
 /** Generation constrained to JSON, parsed and returned as T. Pass `responseSchema` for best results. */
 export async function generateJson<T = unknown>(prompt: Prompt, opts: GenerateOptions = {}): Promise<{ data: T; repaired?: boolean } & GenerateResult> {
+  await beforeAiCall();
   const other = getActiveProvider();
-  if (other !== 'gemini') return providerGenerateJson<T>(other, prompt, opts);
+  if (other !== 'gemini') {
+    const r = await providerGenerateJson<T>(other, prompt, opts);
+    recordUsage(other, r.model, opts.feature, r.usage, prompt, r.text);
+    return r;
+  }
   const apiKey = requireKey();
   const { model, temperature, fallbackModels } = await resolveModel(opts);
   const started = performance.now();
@@ -374,6 +389,7 @@ export async function generateJson<T = unknown>(prompt: Prompt, opts: GenerateOp
   }
 
   const latencyMs = Math.round(performance.now() - started);
+  recordUsage('gemini', answeredBy, opts.feature, usageOf(raw), prompt);
   const { text, finishReason } = extractGeminiResponse(raw);
   reportSuccess(answeredBy, latencyMs);
 
@@ -417,8 +433,13 @@ export async function streamText(
   opts: GenerateOptions,
   onChunk: (delta: string, fullText: string) => void,
 ): Promise<GenerateResult> {
+  await beforeAiCall();
   const other = getActiveProvider();
-  if (other !== 'gemini') return providerStreamText(other, prompt, opts, onChunk);
+  if (other !== 'gemini') {
+    const r = await providerStreamText(other, prompt, opts, onChunk);
+    recordUsage(other, r.model, opts.feature, r.usage, prompt, r.text);
+    return r;
+  }
   const apiKey = requireKey();
   const { model, temperature } = await resolveModel(opts);
   const started = performance.now();
@@ -484,6 +505,7 @@ export async function streamText(
     throw new GeminiError('NETWORK', 'The connection to Gemini was interrupted while streaming.', { cause: err });
   }
 
+  recordUsage('gemini', model, opts.feature, usage, prompt, full);
   if (!full) {
     if (finishReason === 'SAFETY' || finishReason === 'PROHIBITED_CONTENT' || finishReason === 'RECITATION') throw new GeminiBlockedError(`Gemini withheld the response (${finishReason}).`);
     if (finishReason && finishReason !== 'STOP') throw new GeminiTruncatedError(`Gemini stopped with finish reason ${finishReason} before producing usable text.`);
@@ -541,6 +563,7 @@ export interface ConnectionTestResult {
  * without spending generation quota. Updates the header status pill when testing the saved key.
  */
 export async function testConnection(opts: { apiKey?: string; model: string; signal?: AbortSignal; provider?: ProviderId }): Promise<ConnectionTestResult> {
+  await beforeAiCall(false);
   const provider = opts.provider ?? getActiveProvider();
   if (provider !== 'gemini') return providerTest(provider as OtherProvider, opts);
   const viaProxy = !safeTrim(opts.apiKey) && !!getProxy().url;

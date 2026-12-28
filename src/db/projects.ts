@@ -1,4 +1,5 @@
 /** Projects, meetings and the requirement backlog. */
+import type { Table } from 'dexie';
 import { db, newId, nowIso } from './db';
 import type { Meeting, Project, ProjectPriority, ProjectStatus, Requirement, RequirementCandidate, RequirementKind } from './types';
 
@@ -93,12 +94,14 @@ export async function countProjectContents(id: string): Promise<ProjectStats> {
   return { meetings, requirements, suggestions };
 }
 
+/** Removes a project and everything that belongs to it, so nothing left behind can raise alerts or skew counts. */
 export async function deleteProject(id: string): Promise<void> {
-  await db.transaction('rw', [db.projects, db.meetings, db.candidates, db.requirements, db.artifacts], async () => {
-    await db.meetings.where('projectId').equals(id).delete();
-    await db.candidates.where('projectId').equals(id).delete();
-    await db.requirements.where('projectId').equals(id).delete();
-    await db.artifacts.where('projectId').equals(id).delete();
+  const owned = [db.meetings, db.candidates, db.requirements, db.artifacts, db.testCases, db.defects, db.deliveryDocuments, db.deliveryStories, db.requirementTraces, db.externalLinks, db.testRuns] as const;
+  await db.transaction('rw', [db.projects, db.deliveryDocumentVersions, db.deliveryApprovals, ...owned], async () => {
+    const documents = await db.deliveryDocuments.where('projectId').equals(id).primaryKeys();
+    await db.deliveryDocumentVersions.where('documentId').anyOf(documents).delete();
+    await db.deliveryApprovals.where('documentId').anyOf(documents).delete();
+    for (const table of owned) await (table as Table).where('projectId').equals(id).delete();
     await db.projects.delete(id);
   });
 }
@@ -159,7 +162,8 @@ export async function addRequirement(projectId: string, fields: { title: string;
 }
 
 export async function deleteRequirement(id: string): Promise<void> {
-  await db.transaction('rw', [db.requirements, db.candidates], async () => {
+  await db.transaction('rw', [db.requirements, db.candidates, db.externalLinks], async () => {
+    await db.externalLinks.where('entityId').equals(id).delete();
     await db.candidates
       .filter((c) => c.requirementId === id)
       .modify((c) => {

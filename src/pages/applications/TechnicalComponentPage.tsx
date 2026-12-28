@@ -11,6 +11,7 @@ import { useTechnicalGraph } from '@/hooks/useTechnicalGraph';
 import { computeUsage } from '@/lib/techUsage';
 import SaveStatus from '@/components/ui/SaveStatus';
 import Section from '@/components/ui/Section';
+import CodeSection from './CodeSection';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import EmptyState from '@/components/ui/EmptyState';
 import ColumnListEditor from '@/components/ui/ColumnListEditor';
@@ -139,6 +140,8 @@ function ComponentEditor({ component }: { component: TechnicalComponent }) {
           onChange={(e) => update({ definition: e.target.value })}
         />
       </Section>
+
+      <CodeSection component={draft} />
 
       <Section title="Dependencies" description="Components this one relies on, such as the procedure behind an API or the parent table of a foreign key.">
         <RelatedPicker

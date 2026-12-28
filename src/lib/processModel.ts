@@ -67,7 +67,7 @@ class Scene {
 
 function appLabel(app: Application, idx: Index): string {
   const code = idx.codeOfApp.get(app.id);
-  return code && !app.name.toUpperCase().startsWith(code) ? `${code} — ${app.name}` : app.name;
+  return code && !app.name.toUpperCase().startsWith(code) ? `${code}: ${app.name}` : app.name;
 }
 
 function integrationSummary(i: Integration): string {

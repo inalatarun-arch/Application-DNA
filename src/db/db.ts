@@ -4,7 +4,15 @@ import type {
   AppModule,
   Application,
   AssistantTask,
+  AiUsageEntry,
   ChangeEntry,
+  CodeLink,
+  CustomAgent,
+  ExternalLink,
+  OutboxEntry,
+  SyncRevision,
+  TestRun,
+  TimingEntry,
   Artifact,
   Defect,
   Functionality,
@@ -21,7 +29,7 @@ import type {
 } from './types';
 
 /** Bump together with a new `this.version(n)` block when the schema changes. */
-export const DB_SCHEMA_VERSION = 6;
+export const DB_SCHEMA_VERSION = 7;
 
 export class EihDatabase extends Dexie {
   applications!: Table<Application, string>;
@@ -46,6 +54,14 @@ export class EihDatabase extends Dexie {
   requirementTraces!: Table<RequirementTrace, string>;
   changeLog!: Table<ChangeEntry, string>;
   assistantTasks!: Table<AssistantTask, string>;
+  agents!: Table<CustomAgent, string>;
+  aiUsage!: Table<AiUsageEntry, string>;
+  timings!: Table<TimingEntry, string>;
+  externalLinks!: Table<ExternalLink, string>;
+  codeLinks!: Table<CodeLink, string>;
+  testRuns!: Table<TestRun, string>;
+  outbox!: Table<OutboxEntry, string>;
+  syncRevisions!: Table<SyncRevision, string>;
 
   constructor() {
     super('eih');
@@ -88,6 +104,17 @@ export class EihDatabase extends Dexie {
     this.version(6).stores({
       changeLog: 'id, at, table, recordId',
       assistantTasks: 'id, updatedAt',
+    });
+    // v7: custom agents, AI usage, timings, links to other tools, test runs and team sync bookkeeping.
+    this.version(7).stores({
+      agents: 'id, name',
+      aiUsage: 'id, month, at',
+      timings: 'id, activity, method',
+      externalLinks: 'id, entityId, projectId, system, [system+key]',
+      codeLinks: 'id, componentId, applicationId, repo',
+      testRuns: 'id, projectId, ranAt',
+      outbox: 'key, at',
+      syncRevisions: 'key',
     });
     installChangeLog(this);
   }

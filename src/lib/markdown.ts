@@ -38,6 +38,8 @@ function inline(text: string): string {
   t = t.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
   t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
     const h = href.replace(/&amp;/g, '&');
+    // In-app routes open in place; everything else opens in a new tab.
+    if (/^#\//.test(h)) return `<a href="${escapeHtml(h)}">${label}</a>`;
     return /^(https?:\/\/|mailto:|#)/i.test(h) ? `<a href="${escapeHtml(h)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
   });
   // eslint-disable-next-line no-control-regex
@@ -53,6 +55,9 @@ function splitRow(line: string): string[] {
 }
 
 const isTableSep = (l: string): boolean => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+
+/** A list item, with [x] and [ ] shown as ticks. */
+const item = (text: string): string => inline(text).replace(/^\[( |x|X)\]\s+/, (_m, on: string) => (on === ' ' ? '☐ ' : '☑ '));
 
 export function extractHeadings(md: string): Heading[] {
   const out: Heading[] = [];
@@ -159,9 +164,9 @@ export function renderMarkdown(md: string): string {
         }
         if (!stack.length || indent > stack[stack.length - 1].indent) {
           stack.push({ indent, tag });
-          out.push(`<${tag}><li>${inline(m[3])}`);
+          out.push(`<${tag}><li>${item(m[3])}`);
         } else {
-          out.push(`</li><li>${inline(m[3])}`);
+          out.push(`</li><li>${item(m[3])}`);
         }
         i++;
       }

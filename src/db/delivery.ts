@@ -1,5 +1,6 @@
 import { db, newId, nowIso } from './db';
 import { defaultFrdHeadings } from '@/lib/fddTemplate';
+import { getTeamConfig } from '@/services/teamSession';
 import { approvedRoles, missingRoles } from '@/lib/approvals';
 import { getSetting, setSetting } from './settings';
 import type { DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryApproval, OrganizationTemplate, DeliveryStory, RequirementTrace } from './types';
@@ -71,6 +72,8 @@ export async function decideDocument(documentId:string,role:DeliveryApproval['ro
   const d=await db.deliveryDocuments.get(documentId); if(!d) throw new Error('Document not found.');
   if(!approverName.trim()) throw new Error('Approver name is required.');
   const now=nowIso();
+  const access=getTeamConfig().workspace?.role;
+  if(access==='editor'||access==='viewer') throw new Error('Only an approver or admin can approve or reject in this workspace.');
   const required=await getRequiredRoles();
   await db.transaction('rw',[db.deliveryDocuments,db.deliveryApprovals],async()=>{
     await db.deliveryApprovals.add({id:newId(),documentId,version:d.version,role,approverName:approverName.trim(),decision,comment:comment.trim(),decidedAt:now,createdAt:now,updatedAt:now});

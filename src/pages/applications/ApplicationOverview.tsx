@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, Boxes, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, Boxes, Pencil, PackageOpen, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { db } from '@/db/db';
 import { createModule, deleteApplication, countApplicationContents, type ApplicationStats } from '@/db/catalog';
 import TierBadge from '@/components/ui/TierBadge';
@@ -15,6 +15,7 @@ import { plural } from '@/lib/plural';
 import { useAppContext } from './appContext';
 import ApplicationFormModal from './ApplicationFormModal';
 import ApplicationAiIngest from './ApplicationAiIngest';
+import { exportBlueprint } from '@/services/blueprint';
 
 function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -65,6 +66,10 @@ export default function ApplicationOverview() {
           <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>
             <Pencil size={16} aria-hidden />
             Edit
+          </button>
+          <button type="button" className="btn btn-secondary" title="A file another workspace can start from. Names of people are left out." onClick={() => void exportBlueprint(app.id)}>
+            <PackageOpen size={16} aria-hidden />
+            Save as blueprint
           </button>
           <button type="button" className="btn btn-secondary" onClick={async () => setDeleting(await countApplicationContents(app.id))}>
             <Trash2 size={16} aria-hidden />

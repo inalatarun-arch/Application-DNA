@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList, Download, Plus, RefreshCw, Ticket } from 'lucide-react';
 import { db, nowIso } from '@/db/db';
 import { addRequirement, commitAcceptedCandidates, deleteRequirement, REQUIREMENT_KINDS, REQUIREMENT_STATUSES } from '@/db/projects';
 import type { CandidateDecision, Project, Requirement, RequirementKind } from '@/db/types';
@@ -13,6 +13,10 @@ import { sorted } from '@/lib/exporters';
 import CandidateRow from './CandidateRow';
 import BacklogRow from './BacklogRow';
 import RequirementImportModal from './RequirementImportModal';
+import { ImportTicketsModal, SendTicketsModal } from './TicketModals';
+import { refreshStatuses } from '@/services/gateway';
+import { toast } from '@/lib/toast';
+import { plural } from '@/lib/plural';
 
 interface Props {
   project: Project;
@@ -51,6 +55,8 @@ export default function ExtractedRequirementsTab({ project, onOpenMeeting }: Pro
   const [toDelete, setToDelete] = useState<Requirement | null>(null);
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [tickets, setTickets] = useState<'in' | 'out' | null>(null);
+  const links = useLiveQuery(() => db.externalLinks.where('projectId').equals(project.id).toArray(), [project.id], []);
 
   const meetingTitle = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m.title])), [meetings]);
   const meetingDate = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m.meetingDate])), [meetings]);
@@ -174,7 +180,11 @@ export default function ExtractedRequirementsTab({ project, onOpenMeeting }: Pro
             <h2 id="backlog-heading" className="text-headline-md">Project backlog <span className="text-body-lg font-normal text-on-surface-variant">({backlog.length})</span></h2>
             <p className="max-w-2xl text-body-md text-on-surface-variant">Committed requirements. Open one to refine it, map it to functionalities and move it through review.</p>
           </div>
-          <div className="flex gap-2"><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>Import with AI</button><button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Add requirement</button></div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary" onClick={() => setTickets('in')}><Download size={16} aria-hidden />Bring in tickets</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setTickets('out')}><Ticket size={16} aria-hidden />Create tickets</button>
+            {links.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => void refreshStatuses(links).then((r) => toast(`${plural(r.updated, 'ticket')} changed since the last check.`), (e: Error) => toast(e.message, 'error'))}><RefreshCw size={16} aria-hidden />Refresh tickets</button>}
+            <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>Import with AI</button><button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Add requirement</button></div>
         </div>
 
         {backlog.length === 0 ? (
@@ -200,6 +210,8 @@ export default function ExtractedRequirementsTab({ project, onOpenMeeting }: Pro
         )}
       </section>
 
+      <ImportTicketsModal open={tickets === 'in'} project={project} onClose={() => setTickets(null)} />
+      <SendTicketsModal open={tickets === 'out'} requirements={backlog} onClose={() => setTickets(null)} />
       <RequirementImportModal open={importOpen} project={project} onClose={() => setImportOpen(false)} onImported={() => setImportOpen(false)} />
 
       <QuickCreateModal

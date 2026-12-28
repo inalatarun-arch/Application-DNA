@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Bug, CheckCircle2, ClipboardCheck, FileQuestion, Link2Off, UserX, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Bug, CheckCircle2, ClipboardCheck, FileCode2, FileQuestion, Link2Off, Scale, UserX, X, type LucideIcon } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/db';
 import PageHeader from '@/components/ui/PageHeader';
@@ -11,6 +11,7 @@ import { useWorkspace } from '@/db/settings';
 import { CountUp, gsap, useGSAP, useReveal } from '@/lib/motion';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { loadInsights } from '@/services/insightSource';
 import { plural } from '@/lib/plural';
 
 interface Stat {
@@ -24,6 +25,8 @@ interface Attention {
   icon: LucideIcon;
   count: number;
   text: string;
+  /** Wording when the count is one. */
+  one?: string;
   to: string;
   tone: 'error' | 'warn';
 }
@@ -74,15 +77,19 @@ export default function DashboardPage() {
   const loaded = data !== undefined;
   const openDefects = data?.defects.filter((d) => d.status === 'open' || d.status === 'in-progress').length ?? 0;
 
+  const insights = useLiveQuery(loadInsights, []);
   const attention: Attention[] = (() => {
     if (!data) return [];
+    const flagged = (id: string) => insights?.find((i) => i.id === id)?.items.length ?? 0;
     const covered = new Set(data.testCases.flatMap((t) => t.requirementIds));
     const items: Attention[] = [
-      { key: 'defects', icon: Bug, count: openDefects, text: `open ${openDefects === 1 ? 'defect needs' : 'defects need'} a fix`, to: '/testing', tone: 'error' },
-      { key: 'review', icon: ClipboardCheck, count: data.requirements.filter((r) => r.status === 'in-review').length, text: 'requirements are waiting for approval', to: '/projects', tone: 'warn' },
-      { key: 'unmapped', icon: Link2Off, count: data.requirements.filter((r) => r.functionalityIds.length === 0).length, text: 'requirements are not mapped to a functionality', to: '/projects', tone: 'warn' },
-      { key: 'untested', icon: FileQuestion, count: data.requirements.filter((r) => r.status === 'approved' && !covered.has(r.id)).length, text: 'approved requirements have no test case', to: '/testing', tone: 'warn' },
-      { key: 'owners', icon: UserX, count: data.apps.filter((a) => !a.businessOwner.trim()).length, text: 'applications have no business owner', to: '/applications', tone: 'warn' },
+      { key: 'defects', icon: Bug, count: openDefects, text: `open ${openDefects === 1 ? 'defect needs' : 'defects need'} a fix`, to: '/testing?tab=defects', tone: 'error' },
+      { key: 'conflicts', icon: Scale, count: flagged('conflicting-rules'), text: 'pairs of rules disagree', one: 'pair of rules disagrees', to: '/alerts', tone: 'error' },
+      { key: 'code', icon: FileCode2, count: flagged('code-changed'), text: 'components changed in code since they were documented', one: 'component changed in code since it was documented', to: '/alerts', tone: 'warn' },
+      { key: 'review', icon: ClipboardCheck, count: data.requirements.filter((r) => r.status === 'in-review').length, text: 'requirements are waiting for approval', one: 'requirement is waiting for approval', to: '/projects', tone: 'warn' },
+      { key: 'unmapped', icon: Link2Off, count: data.requirements.filter((r) => r.functionalityIds.length === 0).length, text: 'requirements are not mapped to a functionality', one: 'requirement is not mapped to a functionality', to: '/projects', tone: 'warn' },
+      { key: 'untested', icon: FileQuestion, count: data.requirements.filter((r) => r.status === 'approved' && !covered.has(r.id)).length, text: 'approved requirements have no test case', one: 'approved requirement has no test case', to: '/testing', tone: 'warn' },
+      { key: 'owners', icon: UserX, count: data.apps.filter((a) => !a.businessOwner.trim()).length, text: 'applications have no business owner', one: 'application has no business owner', to: '/applications', tone: 'warn' },
     ];
     return items.filter((i) => i.count > 0);
   })();
@@ -196,7 +203,7 @@ export default function DashboardPage() {
                       <a.icon size={16} aria-hidden />
                     </span>
                     <span className="flex-1 text-body-md">
-                      <strong className="font-semibold tabular-nums">{a.count}</strong> {a.text}
+                      <strong className="font-semibold tabular-nums">{a.count}</strong> {a.count === 1 && a.one ? a.one : a.text}
                     </span>
                     <ArrowRight size={16} aria-hidden className="text-on-surface-variant transition-transform duration-200 group-hover:translate-x-0.5" />
                   </Link>

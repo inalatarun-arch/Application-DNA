@@ -26,7 +26,7 @@ The product brings together:
 - Requirements traceability
 - Approval records
 - A visual knowledge graph
-- A repository-grounded AI Copilot
+- A repository-grounded Assistant
 
 The product is designed around a simple principle:
 
@@ -129,7 +129,7 @@ Primary use cases:
 - FRD/TDD generation.
 - Test generation.
 - Traceability.
-- Copilot-based discovery.
+- Assistant-based discovery.
 
 ## Product Owners and Business Owners
 
@@ -200,7 +200,7 @@ The current application navigation contains:
 4. Projects & Delivery
 5. FRD/TDD Studio
 6. Testing & RTM
-7. Copilot
+7. Assistant
 8. Settings
 
 These modules are intended to form one lifecycle rather than separate utilities.
@@ -217,7 +217,7 @@ Application knowledge
 → FRD/TDD
 → Testing
 → Traceability
-→ Ongoing Copilot and knowledge reuse
+→ Ongoing Assistant and knowledge reuse
 
 ---
 
@@ -993,13 +993,9 @@ Approval records capture:
 - Comment.
 - Timestamp.
 
-### Current UI boundary
+A document counts as approved only when every role you require has approved that version. Choose the required roles in the Studio, under Approval. One rejection sends it back to draft.
 
-The reviewed Studio UI currently provides document submission and Business Owner approval/rejection controls.
-
-The full five-stage sequential approval process is represented in the data model but is not yet enforced end-to-end by the current Studio interface.
-
-Do not describe the current product as having a fully automated five-stage approval workflow.
+In a team workspace, only approvers and admins can approve or reject, and the server enforces this. The role a reviewer signs as is their own statement, so agree who signs for what.
 
 ---
 
@@ -1115,45 +1111,34 @@ This allows defects to be connected back to requirements, tests and technical co
 
 ---
 
-# 29. Copilot
+# 29. Assistant
 
-> **Status: hidden for now.** Copilot is switched off in the interface (navigation, floating button, Ctrl/Cmd + J and the Settings model list). The code is kept; set `copilot: true` in `src/config/features.ts` to bring it back.
+The Assistant answers questions about your records and drafts work. It never changes anything by itself: each change it suggests has an Approve and a Reject button.
 
-Copilot is the natural-language interface to the repository.
+- **Specialists.** With "Best fit" it picks an analyst, tester, developer or delivery lead from your question. You can choose one yourself, or write your own with your own instructions and permissions.
+- **Sources.** Numbers in the answer link to the records it used. A source that does not exist is dropped.
+- **Delivery pack.** Ask it to prepare a delivery pack for a project. It produces one document with the impact, missing tests, contradicting rules, risks and required sign-off. Approve it to save it under the project's Deliverables, where it downloads as Word.
+- **Pictures and screens.** Paste a screenshot, or share your screen. While sharing, one picture goes with each question you send and nothing in between.
+- **Memory.** Say "remember that..." and it keeps the note. You can delete each note.
 
-It can be opened from:
+Your question, the picture and the records it looks up go to your AI provider. Press Ctrl/Cmd + J to open it from anywhere.
 
-- The Copilot page.
-- The global assistant.
-- Ctrl/Cmd + J (Ctrl/Cmd + K opens search).
+## Alerts
 
-## Current retrieval model
+Alerts are found by checking your records in the browser, without AI: contradicting rules, approved requirements with no test, open severe defects, failed runs, documents behind their requirements, code that changed since it was documented, and more. "Compare with AI" looks for contradictions that need reading rather than matching.
 
-The current Copilot implementation:
+## Time saved
 
-1. Reads locally stored repository entities.
-2. Scores records based on words in the user's question.
-3. Selects the most relevant records.
-4. Sends that context to Gemini.
-5. Instructs Gemini to answer using the repository context.
-6. Instructs Gemini to say that something is "not documented" when the repository does not support it.
+Time the same kind of work by hand and with the app. The page compares the medians and says when there are too few timings to rely on.
 
-## Useful questions
+## Connections
 
-Examples:
+- **GitHub** works now. Link components to files. When a file changes, the component appears in Alerts until someone confirms the documentation is still right. Builds can be recorded against a project. It only reads.
+- **Jira, Azure DevOps, ServiceNow, Confluence, SharePoint and Teams** need the connector gateway and each tool's keys. See `gateway/README.md`.
 
-- Which functionalities touch the AP_SUPPLIERS table?
-- Show integrations connected to Supplier Creation.
-- Which screens use a particular functionality?
-- Which technical components are related to a requirement?
-- What requirements are associated with a project?
-- What tests cover a requirement?
+## Team
 
-## Current limitation
-
-The current Copilot is repository-grounded but uses relatively simple text matching for retrieval.
-
-It is not yet a full enterprise RAG platform with advanced BM25/TF-IDF ranking, graph-neighbor retrieval, rich citations, long-term conversational memory or sophisticated token-budget management.
+A shared workspace needs a Supabase project. See `backend/README.md` for setup, roles, and what happens when two people change the same record.
 
 ---
 
@@ -1187,7 +1172,7 @@ Feature-specific routing is available for areas such as:
 - TDD generation.
 - Test generation.
 - Defect analysis.
-- Copilot.
+- Assistant.
 - Application ingestion.
 - Screen extraction.
 - Requirement import.
@@ -1255,7 +1240,7 @@ The sample data is useful for learning:
 - Application documentation.
 - Knowledge graph behavior.
 - Impact analysis.
-- Copilot.
+- Assistant.
 - Technical relationship modeling.
 - Requirement and testing flows.
 
@@ -1565,7 +1550,7 @@ A new BA can start with:
 - Project requirements.
 - Impact analysis.
 - Existing FRD/TDD.
-- Copilot.
+- Assistant.
 
 Instead of reconstructing the application from scratch through interviews, the BA starts with the organization's documented baseline.
 
@@ -1636,7 +1621,7 @@ Technical definitions can be stored, but Git remains the appropriate source-code
 
 ### Not a fully collaborative SaaS product
 
-The current architecture is browser-local with backup/restore.
+One person can use it alone in a browser, or a small team can share a workspace. It does not show other people's cursors or merge two edits to the same record.
 
 ### Not an autonomous architecture authority
 
@@ -1650,37 +1635,16 @@ AI output depends on source evidence and repository quality.
 
 # 43. Current implementation boundaries
 
-The following points should be communicated honestly to stakeholders.
+Say these openly to stakeholders.
 
-## Browser-local data
-
-The reviewed product stores its primary data locally in IndexedDB.
-
-There is no central multi-user backend in the current implementation.
-
-## Approval
-
-The data model defines a five-role approval matrix, but the current Studio UI does not yet enforce the complete five-stage sequential approval journey.
-
-## Version comparison
-
-Version history exists, but a sophisticated visual document diff/restore workflow is not yet implemented.
-
-## Copilot retrieval
-
-The current Copilot uses simple repository text matching before sending context to Gemini. Advanced hybrid semantic/graph retrieval is not yet implemented.
-
-## External synchronization
-
-The current browser product does not automatically synchronize with Jira, Confluence, SharePoint, Teams, source-control systems or other enterprise systems.
-
-## Security
-
-API keys are stored encrypted in the browser (see section 31), with the optional Gemini server proxy as the stronger option. Browser storage should still not be described as enterprise-grade secret-vault storage.
-
-## Document formats
-
-The current Studio primarily works with Markdown and provides Markdown downloads. A native DOCX generation workflow is not part of the reviewed Studio implementation.
+- **Data stays in one browser until you set up a team workspace.** Export a backup regularly.
+- **The company tool connections have been tested against stand-ins, not real accounts.** Press Test for each tool after adding its keys.
+- **Tickets do not sync by themselves.** You bring them in, create them, and refresh their status. Changes to a ticket's text in Jira do not change the requirement.
+- **Search is by words, not meaning.** The Assistant can miss a record that uses different words.
+- **Rule comparison without AI** finds different numbers for the same rule and opposite wording. Subtler contradictions need "Compare with AI", and a person to judge.
+- **AI output needs review.** It can be wrong even when it cites a record.
+- **Keys** are encrypted in the browser. That is not the same as a company secret store. For company use, keep the AI key on the gateway.
+- **AI cost** is worked out from the prices you enter, and is an estimate.
 
 ---
 
@@ -1768,7 +1732,7 @@ The repository is continuously maintained and used for:
 - Change planning.
 - Regression planning.
 - Architecture analysis.
-- AI Copilot.
+- Assistant.
 - Cross-project reuse.
 
 The greatest value begins when relationships are maintained, not merely when records are created.
@@ -1798,7 +1762,7 @@ For a new workspace:
 17. Generate an FRD.
 18. Generate a test case.
 19. Open RTM.
-20. Ask Copilot a question about the application.
+20. Ask the Assistant a question about the application.
 
 This demonstrates most of the product lifecycle with a small amount of data.
 
@@ -1826,7 +1790,7 @@ AI can interpret a screenshot better when the BA also explains what the screen d
 
 Unknown is better than guessed.
 
-### Use Copilot to find gaps
+### Use the Assistant to find gaps
 
 Ask questions such as:
 
@@ -1878,7 +1842,7 @@ How do we implement and prove the change?
 
 FRDs, TDDs, RTM, tests and defects.
 
-Copilot and AI operate across these layers.
+The Assistant and AI work across these layers.
 
 The Knowledge Graph visualizes the relationships.
 
@@ -1939,7 +1903,7 @@ Organizations adopting Application DNA can measure:
 
 ## Knowledge reuse
 
-- Copilot questions answered from documented knowledge.
+- Assistant questions answered from documented knowledge.
 - Projects reusing existing application records.
 - Documents generated from existing repository context.
 
@@ -2027,7 +1991,7 @@ A useful conceptual distinction is:
 | FRD generation | Produce functional design draft | Project + requirements + stories + process + template |
 | TDD generation | Produce technical design draft | Project + requirements + stories + process + template |
 | Test generation | Produce test scenarios | Requirement + story + acceptance criteria |
-| Copilot | Answer repository questions | Local repository records |
+| Assistant | Answer repository questions | Local repository records |
 
 ---
 
@@ -2035,7 +1999,7 @@ A useful conceptual distinction is:
 
 The current repository provides a strong foundation for further capabilities such as:
 
-- More advanced Copilot retrieval.
+- Better search for the Assistant.
 - Graph-aware retrieval.
 - Full sequential approval orchestration.
 - Visual document diff and restore.
@@ -2071,7 +2035,7 @@ FRD/TDD Studio turns knowledge into delivery artifacts.
 
 Testing and RTM connect requirements to quality.
 
-Copilot turns the repository into a natural-language interface.
+The Assistant turns the repository into a natural-language interface.
 
 Humans remain responsible for truth, governance, approval and decisions.
 

@@ -1,28 +1,31 @@
 import React from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { FEATURES } from '@/config/features';
+import { Route, Routes } from 'react-router-dom';
 import AppShell from '@/components/layout/AppShell';
-import DashboardPage from '@/pages/DashboardPage';
-import SettingsPage from '@/pages/SettingsPage';
-import ApplicationsPage from '@/pages/applications/ApplicationsPage';
-import CatalogSearchPage from '@/pages/applications/CatalogSearchPage';
-import ApplicationWorkspace from '@/pages/applications/ApplicationWorkspace';
-import ApplicationOverview from '@/pages/applications/ApplicationOverview';
-import ModuleDetailPage from '@/pages/applications/ModuleDetailPage';
-import ScreenWorkspace from '@/pages/applications/ScreenWorkspace';
-import TechnicalRegistryPage from '@/pages/applications/TechnicalRegistryPage';
-import TechnicalComponentPage from '@/pages/applications/TechnicalComponentPage';
-import KnowledgeGraphPage from '@/pages/graph/KnowledgeGraphPage';
-import ProcessFlowsPage from '@/pages/graph/ProcessFlowsPage';
-import ProjectsPage from '@/pages/projects/ProjectsPage';
-import ProjectWorkspace from '@/pages/projects/ProjectWorkspace';
-import TestingPage from '@/pages/TestingPage';
-import CopilotPage from '@/pages/CopilotPage';
-import AssistantPage from '@/pages/AssistantPage';
-import InsightsPage from '@/pages/InsightsPage';
-import HistoryPage from '@/pages/HistoryPage';
-import StudioPage from '@/pages/studio/StudioPage';
 import { migrateLegacyDelivery } from '@/db/deliveryMigration';
+
+// Each page loads when it is first opened, so the app itself starts quickly.
+const DashboardPage = React.lazy(() => import('@/pages/DashboardPage'));
+const SettingsPage = React.lazy(() => import('@/pages/SettingsPage'));
+const ApplicationsPage = React.lazy(() => import('@/pages/applications/ApplicationsPage'));
+const CatalogSearchPage = React.lazy(() => import('@/pages/applications/CatalogSearchPage'));
+const ApplicationWorkspace = React.lazy(() => import('@/pages/applications/ApplicationWorkspace'));
+const ApplicationOverview = React.lazy(() => import('@/pages/applications/ApplicationOverview'));
+const ModuleDetailPage = React.lazy(() => import('@/pages/applications/ModuleDetailPage'));
+const ScreenWorkspace = React.lazy(() => import('@/pages/applications/ScreenWorkspace'));
+const TechnicalRegistryPage = React.lazy(() => import('@/pages/applications/TechnicalRegistryPage'));
+const TechnicalComponentPage = React.lazy(() => import('@/pages/applications/TechnicalComponentPage'));
+const KnowledgeGraphPage = React.lazy(() => import('@/pages/graph/KnowledgeGraphPage'));
+const ProcessFlowsPage = React.lazy(() => import('@/pages/graph/ProcessFlowsPage'));
+const ProjectsPage = React.lazy(() => import('@/pages/projects/ProjectsPage'));
+const ProjectWorkspace = React.lazy(() => import('@/pages/projects/ProjectWorkspace'));
+const TestingPage = React.lazy(() => import('@/pages/TestingPage'));
+const AssistantPage = React.lazy(() => import('@/pages/AssistantPage'));
+const InsightsPage = React.lazy(() => import('@/pages/InsightsPage'));
+const HistoryPage = React.lazy(() => import('@/pages/HistoryPage'));
+const StudioPage = React.lazy(() => import('@/pages/studio/StudioPage'));
+const ConnectionsPage = React.lazy(() => import('@/pages/connections/ConnectionsPage'));
+const TeamPage = React.lazy(() => import('@/pages/team/TeamPage'));
+const TimeSavedPage = React.lazy(() => import('@/pages/TimeSavedPage'));
 
 export default function App() {
   React.useEffect(() => { void migrateLegacyDelivery(); }, []);
@@ -51,9 +54,11 @@ export default function App() {
         </Route>
         <Route path="studio" element={<StudioPage />} />
         <Route path="testing" element={<TestingPage />} />
-        <Route path="copilot" element={FEATURES.copilot ? <CopilotPage /> : <Navigate to="/" replace />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="alerts" element={<InsightsPage />} />
+        <Route path="time" element={<TimeSavedPage />} />
+        <Route path="connections" element={<ConnectionsPage />} />
+        <Route path="team" element={<TeamPage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route

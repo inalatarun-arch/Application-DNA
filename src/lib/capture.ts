@@ -24,18 +24,4 @@ export async function imageFromFile(file: Blob): Promise<string> {
 
 export const canCaptureScreen = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
-/** Asks which screen or window to share, takes a single frame and stops sharing. */
-export async function captureScreen(): Promise<string> {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-  try {
-    const video = document.createElement('video');
-    video.muted = true;
-    video.srcObject = stream;
-    await video.play();
-    // The first frame can be blank until the stream settles.
-    await new Promise((r) => setTimeout(r, 300));
-    return draw(video, video.videoWidth, video.videoHeight);
-  } finally {
-    for (const track of stream.getTracks()) track.stop();
-  }
-}
+export const frameFromVideo = (video: HTMLVideoElement): string => draw(video, video.videoWidth, video.videoHeight);

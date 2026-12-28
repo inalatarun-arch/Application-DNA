@@ -1,4 +1,3 @@
-import { FEATURES } from './features';
 
 export interface GeminiModelOption {
   id: string;
@@ -9,16 +8,15 @@ export interface GeminiModelOption {
 /** Google-maintained alias that follows the current Flash release. */
 export const DEFAULT_MODEL = 'gemini-flash-latest';
 
-export type AiFeature = 'transcript' | 'impact' | 'frd' | 'tdd' | 'testcases' | 'defects' | 'copilot' | 'assistant' | 'application-ingestion' | 'screen-extraction' | 'requirement-import' | 'project-flow' | 'knowledge-flow' | 'flow-edit' | 'document-revise' | 'extraction-revise' | 'user-stories';
+export type AiFeature = 'transcript' | 'impact' | 'frd' | 'tdd' | 'testcases' | 'defects' | 'assistant' | 'application-ingestion' | 'screen-extraction' | 'requirement-import' | 'project-flow' | 'knowledge-flow' | 'flow-edit' | 'document-revise' | 'extraction-revise' | 'user-stories';
 
-const ALL_AI_FEATURES: Array<{ id: AiFeature; label: string; description: string }> = [
+export const AI_FEATURES: Array<{ id: AiFeature; label: string; description: string }> = [
   { id: 'transcript', label: 'Transcript processing', description: 'Meeting notes and requirement extraction' },
   { id: 'impact', label: 'Impact assessment', description: 'Functional, technical and gap analysis' },
   { id: 'frd', label: 'FRD generation', description: 'Functional Requirements Documents' },
   { id: 'tdd', label: 'TDD generation', description: 'Technical Design Documents' },
   { id: 'testcases', label: 'Test case generation', description: 'Unit, SIT, regression and UAT cases' },
   { id: 'defects', label: 'Defect analysis', description: 'Root cause and similar-defect suggestions' },
-  { id: 'copilot', label: 'Copilot', description: 'Natural-language search across the repository' },
   { id: 'assistant', label: 'Assistant', description: 'Answers questions and proposes changes for your approval' },
   { id: 'application-ingestion', label: 'Application ingestion', description: 'Build and update application knowledge from text and files' },
   { id: 'screen-extraction', label: 'Screen extraction', description: 'Extract screen controls and business clues from screenshots' },
@@ -31,8 +29,6 @@ const ALL_AI_FEATURES: Array<{ id: AiFeature; label: string; description: string
   { id: 'user-stories', label: 'User stories', description: 'Turn approved requirements into user stories' },
 ];
 
-/** Features shown in Settings. Switched-off features are left out, but their saved model choice is kept. */
-export const AI_FEATURES = ALL_AI_FEATURES.filter((f) => f.id !== 'copilot' || FEATURES.copilot);
 
 export interface AiSettings {
   /** Model used when a feature has no override. */

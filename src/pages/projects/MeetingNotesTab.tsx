@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FileText, Plus } from 'lucide-react';
+import { FileDown, FileText, Plus } from 'lucide-react';
 import { db } from '@/db/db';
 import { createMeeting } from '@/db/projects';
 import type { Project } from '@/db/types';
@@ -10,6 +10,7 @@ import QuickCreateModal from '@/components/ui/QuickCreateModal';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { cn } from '@/lib/cn';
 import MeetingEditor from './MeetingEditor';
+import ImportDocModal from './ImportDocModal';
 import PageSkeleton from '@/components/ui/Skeleton';
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
 export default function MeetingNotesTab({ project, onReview }: Props) {
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  const [bringing, setBringing] = useState(false);
   const meetings = useLiveQuery(() => db.meetings.where('projectId').equals(project.id).toArray(), [project.id]);
 
   const sorted = [...(meetings ?? [])].sort((a, b) => b.meetingDate.localeCompare(a.meetingDate) || b.createdAt.localeCompare(a.createdAt));
@@ -40,12 +42,14 @@ export default function MeetingNotesTab({ project, onReview }: Props) {
   if (meetings && meetings.length === 0) {
     return (
       <>
-        <EmptyState icon={FileText} title="No meetings yet" description="Add a kickoff or workshop session, paste or upload the transcript, and The AI will write the notes and suggest requirements for you to review.">
+        <EmptyState icon={FileText} title="No meetings yet" description="Add a kickoff or workshop session, paste or upload the transcript, and the AI will write the notes and suggest requirements for you to review.">
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
             <Plus size={16} aria-hidden />
             New meeting
           </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setBringing(true)}><FileDown size={16} aria-hidden />Bring in documents</button>
         </EmptyState>
+        <ImportDocModal open={bringing} projectId={project.id} onClose={() => setBringing(false)} onAdded={select} />
         <NewMeeting open={creating} projectId={project.id} onClose={() => setCreating(false)} onCreated={select} />
       </>
     );
@@ -58,6 +62,7 @@ export default function MeetingNotesTab({ project, onReview }: Props) {
           <Plus size={16} aria-hidden />
           New meeting
         </button>
+        <button type="button" className="btn btn-secondary w-full" onClick={() => setBringing(true)}><FileDown size={16} aria-hidden />Bring in documents</button>
         <ul className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface-lowest">
           {sorted.map((m) => (
             <li key={m.id}>
@@ -79,6 +84,7 @@ export default function MeetingNotesTab({ project, onReview }: Props) {
           <PageSkeleton />
         )}
       </div>
+      <ImportDocModal open={bringing} projectId={project.id} onClose={() => setBringing(false)} onAdded={select} />
       <NewMeeting open={creating} projectId={project.id} onClose={() => setCreating(false)} onCreated={select} />
     </div>
   );

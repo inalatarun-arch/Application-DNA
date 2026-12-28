@@ -10,6 +10,24 @@ const project = { ...base('p'), name: 'Vendor portal' } as InsightSnapshot['proj
 const ids = (s: InsightSnapshot) => buildInsights(s, Date.parse('2026-02-01')).map((i) => i.id);
 
 describe('buildInsights', () => {
+  it('reports contradictions, changed code and failed runs, and forgets AI findings whose rule changed', () => {
+    const rule = (id: string, title: string) => requirement(id, { title, status: 'draft' });
+    const a = rule('a', 'Invoices above $10,000 need director approval');
+    const b = rule('b', 'Invoices above $20,000 need director approval');
+    const c = rule('c', 'Weekend postings are held until Monday');
+    const ai = (text: string) => ({ a: { recordId: 'a', recordLabel: '', to: '/', group: 'p', text: a.title }, b: { recordId: 'c', recordLabel: '', to: '/', group: 'p', text }, reason: 'x' });
+    const run = (at: string, outcome: string) => ({ ...base(at), projectId: 'p', name: 'CI', ranAt: at, outcome });
+    const s = {
+      ...empty, projects: [project], requirements: [a, b, c], components: [{ ...base('t'), name: 'Invoice service' }],
+      codeLinks: [{ ...base('l'), componentId: 't', commitSha: '2', reviewedSha: '1', path: 'a.ts', commitMessage: 'm' }],
+      testRuns: [run('2026-01-01', 'passed'), run('2026-01-02', 'failed')], aiConflicts: [ai(c.title), ai('Old wording that is gone')],
+    } as unknown as InsightSnapshot;
+    const out = buildInsights(s);
+    expect(out.find((i) => i.id === 'conflicting-rules')?.items).toHaveLength(2);
+    expect(out.map((i) => i.id)).toEqual(expect.arrayContaining(['failed-runs', 'code-changed']));
+    expect(ids({ ...s, testRuns: [...s.testRuns!, run('2026-01-03', 'passed')] } as unknown as InsightSnapshot)).not.toContain('failed-runs');
+  });
+
   it('reports nothing for an empty workspace', () => {
     expect(buildInsights(empty)).toEqual([]);
   });

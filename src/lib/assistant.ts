@@ -14,16 +14,22 @@ export interface SourceRef {
 export interface ToolResult {
   text: string;
   refs?: SourceRef[];
-  proposal?: AssistantProposal;
+  proposals?: AssistantProposal[];
+}
+
+export type Args = Record<string, string>;
+
+export interface AssistantAction {
+  /** Arguments that must be present. */
+  needs?: string[];
+  /** Shown to the user while it runs and kept with the answer. */
+  label(args: Args, nameOf: (id: string) => string): string;
+  run(args: Args, onStep: (label: string) => void): Promise<ToolResult>;
 }
 
 export interface AssistantTools {
   overview(): Promise<ToolResult>;
-  search(query: string): Promise<ToolResult>;
-  read(id: string): Promise<ToolResult>;
-  list(type: string, projectId?: string): Promise<ToolResult>;
-  alerts(): Promise<ToolResult>;
-  assessImpact(projectId: string): Promise<ToolResult>;
+  actions: Record<string, AssistantAction>;
   /** Returns a ready proposal, or the reason it cannot be used. */
   checkProposal(raw: Record<string, unknown>): Promise<AssistantProposal | string>;
 }
@@ -42,7 +48,7 @@ export interface AssistantReply {
   proposals: AssistantProposal[];
 }
 
-export const MAX_STEPS = 6;
+export const MAX_STEPS = 7;
 const MAX_HISTORY = 6;
 const MAX_RESULT = 8_000;
 const MAX_NOTES = 30_000;
@@ -72,6 +78,26 @@ export function buildPrompt(req: AssistantRequest, overview: string, notes: stri
   ].filter(Boolean).join('\n\n');
 }
 
+/**
+ * Turns [[record id]] marks into numbered links and lists the records in the order they are cited.
+ * Only records that were actually looked at can be cited, so an invented id disappears instead of becoming a link.
+ */
+export function linkCitations(text: string, seen: Map<string, SourceRef>, alsoUsed: string[]): { text: string; sources: SourceRef[] } {
+  const order: SourceRef[] = [];
+  const numberOf = (id: string): number => {
+    const ref = seen.get(id);
+    if (!ref) return 0;
+    const at = order.indexOf(ref);
+    return at >= 0 ? at + 1 : order.push(ref);
+  };
+  const linked = text.replace(/\s*\[\[([^\]]+)\]\]/g, (_m, ids: string) => {
+    const marks = ids.split(/[,;]\s*/).map((id) => ({ id: id.trim(), n: numberOf(id.trim()) })).filter((x) => x.n);
+    return marks.length ? ` ${marks.map((x) => `[${x.n}](#${seen.get(x.id)!.to})`).join(' ')}` : '';
+  });
+  alsoUsed.forEach(numberOf);
+  return { text: linked, sources: order };
+}
+
 export async function runAssistant(
   req: AssistantRequest,
   tools: AssistantTools,
@@ -83,6 +109,7 @@ export async function runAssistant(
   const steps: string[] = [];
   const proposals: AssistantProposal[] = [];
   const done = new Set<string>();
+  const nameOf = (id: string) => seen.get(id)?.label ?? 'a record';
   const remember = (r: ToolResult) => r.refs?.forEach((ref) => seen.set(ref.id, ref));
 
   const overview = await tools.overview();
@@ -91,9 +118,9 @@ export async function runAssistant(
   for (let step = 1; step <= MAX_STEPS; step++) {
     const raw = await ask(buildPrompt(req, overview.text, notes, step === MAX_STEPS));
     const reply = isRecord(raw) ? raw : {};
-    const action = str(reply.action) || (str(reply.answer) ? 'final' : '');
+    const name = str(reply.action) || (str(reply.answer) ? 'final' : '');
 
-    if (action === 'final') {
+    if (name === 'final') {
       const rejected: string[] = [];
       for (const item of Array.isArray(reply.proposals) ? reply.proposals : []) {
         if (!isRecord(item)) continue;
@@ -103,42 +130,31 @@ export async function runAssistant(
       }
       let text = str(reply.answer) || (proposals.length ? 'Here is what I propose.' : 'I could not produce an answer. Try rephrasing the question.');
       if (rejected.length) text += `\n\nNot offered for approval: ${[...new Set(rejected)].join('; ')}.`;
-      // Only records actually looked at can be cited, so an invented id never becomes a link.
-      const cited = Array.isArray(reply.sources) ? reply.sources.map(str) : [];
-      const sources = [...new Set(cited)].flatMap((id) => seen.get(id) ?? []);
-      return { text, steps, sources, proposals };
+      return { ...linkCitations(text, seen, Array.isArray(reply.sources) ? reply.sources.map(str) : []), steps, proposals };
     }
 
     if (step === MAX_STEPS) break;
 
-    const query = str(reply.query);
-    const id = str(reply.id);
-    const projectId = str(reply.projectId);
-    const type = str(reply.type);
-    const key = [action, query, id, type, projectId].join('|');
+    const args: Args = {};
+    for (const [k, v] of Object.entries(reply)) if (k !== 'action' && str(v)) args[k] = str(v);
+    const action = Object.hasOwn(tools.actions, name) ? tools.actions[name] : undefined;
+    if (!action || (action.needs ?? []).some((k) => !args[k])) {
+      notes.push(`(That reply was not a valid action. Use one of: ${[...Object.keys(tools.actions), 'final'].join(', ')}, with every field shown.)`);
+      continue;
+    }
+    const key = `${name}|${JSON.stringify(Object.entries(args).sort())}`;
     if (done.has(key)) {
-      notes.push(`(${action} was already run with the same input. Use the results above and answer.)`);
+      notes.push(`(${name} was already run with the same input. Use the results above and answer.)`);
       continue;
     }
     done.add(key);
 
-    let label: string;
-    let run: () => Promise<ToolResult>;
-    if (action === 'search' && query) { label = `Searched for "${query}"`; run = () => tools.search(query); }
-    else if (action === 'read' && id) { label = `Read ${seen.get(id)?.label ?? 'a record'}`; run = () => tools.read(id); }
-    else if (action === 'list' && type) { label = `Listed ${type}`; run = () => tools.list(type, projectId || undefined); }
-    else if (action === 'alerts') { label = 'Checked alerts'; run = () => tools.alerts(); }
-    else if (action === 'assess_impact' && projectId) { label = 'Ran an impact assessment'; run = () => tools.assessImpact(projectId); }
-    else {
-      notes.push('(That reply was not a valid action. Follow the JSON format.)');
-      continue;
-    }
-
+    const label = action.label(args, nameOf);
     onStep(label);
     steps.push(label);
-    const result = await run();
+    const result = await action.run(args, onStep);
     remember(result);
-    if (result.proposal) proposals.push(result.proposal);
+    proposals.push(...(result.proposals ?? []));
     notes.push(`[${label}]\n${clip(result.text, MAX_RESULT)}`);
   }
 

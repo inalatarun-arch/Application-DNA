@@ -12,7 +12,9 @@
     "lint": "eslint src --max-warnings=200",
     "check": "tsc --noEmit && vitest run",
     "bridge": "node claude-bridge/bin/serve.mjs",
-    "test:bridge": "node --test claude-bridge/test/bridge.check.mjs claude-bridge/test/crawl.check.mjs"
+    "test:bridge": "node --test claude-bridge/test/bridge.check.mjs claude-bridge/test/crawl.check.mjs",
+    "test:gateway": "node --test gateway/test/gateway.check.mjs",
+    "test:backend": "node --test backend/test/schema.check.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.2.0",
@@ -24,10 +26,10 @@
     "gsap": "^3.12.5",
     "lucide-react": "^1.61.0",
     "mammoth": "^1.9.0",
-    "mermaid": "^11.4.1",
+    "mermaid": "^13.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.1",
+    "react-router-dom": "^7.18.8",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

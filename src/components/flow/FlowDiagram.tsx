@@ -87,7 +87,7 @@ export default function FlowDiagram({ layout, view, palette, title, idPrefix, sc
   const inks: Ink[] = ['edge', 'text', 'accent', 'muted', 'warn'];
 
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={Math.round(width * scale)} height={Math.round(height * scale)} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title} fontFamily={FONT}>
+    <svg xmlns="http://www.w3.org/2000/svg" width={Math.round(width * scale)} height={Math.round(height * scale)} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={title} fontFamily={FONT}>
       <title>{title}</title>
       <defs>
         {inks.map((k) => (
@@ -169,7 +169,7 @@ export default function FlowDiagram({ layout, view, palette, title, idPrefix, sc
         const blockH = lines.length * 14 + (subLines.length ? 14 : 0);
         const y0 = n.y - blockH / 2 + 7;
         const indent = n.role === 'screen' ? 3 : 0;
-        const tip = [n.label, n.detail, ...(n.flags ?? [])].filter(Boolean).join(' — ');
+        const tip = [n.label, n.detail, ...(n.flags ?? [])].filter(Boolean).join(': ');
         return (
           <g
             key={n.id}
@@ -216,7 +216,7 @@ export default function FlowDiagram({ layout, view, palette, title, idPrefix, sc
                 {it.kind === 'edge' ? <LegendLine keyName={it.key} palette={palette} marker={marker} /> : <LegendNode keyName={it.key} palette={palette} />}
                 <text x={70} y={0} dominantBaseline="central" fontSize={11} fill={palette.text}>
                   <tspan fontWeight={600}>{it.label}</tspan>
-                  <tspan fill={palette.muted}>{` — ${it.meaning}`}</tspan>
+                  <tspan fill={palette.muted}>{`: ${it.meaning}`}</tspan>
                 </text>
               </g>
             );

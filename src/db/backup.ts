@@ -1,5 +1,6 @@
 import { db, DB_SCHEMA_VERSION } from './db';
-import { withoutChangeLog } from './changeLog';
+import { silenceTransaction } from './changeLog';
+import { isTeamConnected } from '@/services/teamSession';
 import { getApiKey, setApiKey } from '@/services/apiKeyStore';
 import { PROVIDER_IDS, type ProviderId } from '@/config/providers';
 import { decryptSecrets, encryptSecrets, isEncryptedSecrets, type EncryptedSecrets } from '@/lib/backupCrypto';
@@ -28,6 +29,10 @@ export class BackupError extends Error {
   }
 }
 
+/** Tables that describe this browser's own state and mean nothing on another one. */
+const DEVICE_ONLY = new Set(['outbox', 'syncRevisions']);
+const backedUp = () => db.tables.filter((t) => !DEVICE_ONLY.has(t.name));
+
 export type TableCounts = Record<string, number>;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -35,7 +40,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export async function buildBackup(options: { includeApiKey: boolean; passphrase?: string }): Promise<BackupFile> {
   const tables: Record<string, unknown[]> = {};
   await db.transaction('r', db.tables, async () => {
-    for (const table of db.tables) tables[table.name] = await table.toArray();
+    for (const table of backedUp()) tables[table.name] = await table.toArray();
   });
 
   const backup: BackupFile = {
@@ -106,7 +111,7 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
   }
 
   const tables: Record<string, unknown[]> = {};
-  for (const table of db.tables) {
+  for (const table of backedUp()) {
     const rows = parsed.tables[table.name];
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new BackupError(`Table "${table.name}" in the backup is not a list.`);
@@ -143,6 +148,7 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
 
 /** Replaces ALL local data with the backup, atomically. */
 export async function restoreBackup(backup: BackupFile, options: { restoreApiKey: boolean; passphrase?: string }): Promise<TableCounts> {
+  if (isTeamConnected()) throw new BackupError('Leave the team workspace first. A restore would overwrite data your team shares.');
   // Decrypt first so a wrong passphrase fails before any local data is replaced.
   let keys: Record<string, string> = {};
   if (options.restoreApiKey) {
@@ -153,15 +159,14 @@ export async function restoreBackup(backup: BackupFile, options: { restoreApiKey
       keys = { ...backup.secrets };
     }
   }
-  await withoutChangeLog(() =>
-    db.transaction('rw', db.tables, async () => {
-      for (const table of db.tables) {
-        await table.clear();
-        const rows = backup.tables[table.name];
-        if (rows?.length) await table.bulkPut(rows);
-      }
-    }),
-  );
+  await db.transaction('rw', db.tables, async () => {
+    silenceTransaction();
+    for (const table of db.tables) {
+      await table.clear();
+      const rows = backup.tables[table.name];
+      if (rows?.length) await table.bulkPut(rows);
+    }
+  });
   for (const p of PROVIDER_IDS) {
     const key = keys[SECRET_FIELD[p]];
     if (key) await setApiKey(key, p);

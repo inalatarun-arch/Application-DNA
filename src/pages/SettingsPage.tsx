@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Cloud, Database, FlaskConical, Sparkles } from 'lucide-react';
+import { Cloud, Database, FlaskConical, Gauge, Sparkles } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { cn } from '@/lib/cn';
 import { useReveal } from '@/lib/motion';
 import AiConfiguration from './settings/AiConfiguration';
+import AiUsageCard from './settings/AiUsageCard';
 import WorkspaceCard from './settings/WorkspaceCard';
 import DataManagement from './settings/DataManagement';
 import SampleDataCard from './settings/SampleDataCard';
 
 const SECTIONS = [
   { id: 'ai', label: 'AI configuration', icon: Sparkles },
+  { id: 'usage', label: 'AI usage', icon: Gauge },
   { id: 'workspace-section', label: 'Workspace', icon: Cloud },
   { id: 'sample', label: 'Sample data', icon: FlaskConical },
   { id: 'data', label: 'Backup and data', icon: Database },
@@ -75,6 +77,7 @@ export default function SettingsPage() {
         </nav>
         <div className="min-w-0 space-y-6">
           <div id="ai" data-section className="scroll-mt-4"><AiConfiguration /></div>
+          <div id="usage" data-section className="scroll-mt-4"><AiUsageCard /></div>
           <div id="workspace-section" data-section className="scroll-mt-4"><WorkspaceCard /></div>
           <div id="sample" data-section className="scroll-mt-4"><SampleDataCard /></div>
           <div id="data" data-section className="scroll-mt-4"><DataManagement /></div>

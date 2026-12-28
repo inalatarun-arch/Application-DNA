@@ -154,7 +154,7 @@ function ProjectEditor({ project }: { project: Project }) {
         message={
           deleting && (
             <>
-              <p><strong className="text-on-surface">{draft.name || 'This project'}</strong> will be removed together with {deleting.meetings} meetings, {deleting.suggestions} requirement suggestions and {deleting.requirements} backlog requirements.</p>
+              <p><strong className="text-on-surface">{draft.name || 'This project'}</strong> will be removed together with {deleting.meetings} meetings, {deleting.suggestions} requirement suggestions, {deleting.requirements} backlog requirements, and its tests, defects and documents.</p>
               <p className="mt-2">The applications and screens it was linked to are not affected. This cannot be undone.</p>
             </>
           )

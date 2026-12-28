@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Bug, CheckCircle2, ClipboardList, Loader2, Plus, Rocket, Sparkles, X } from 'lucide-react';
 import ReleaseTab from './testing/ReleaseTab';
@@ -12,13 +13,19 @@ import { db, newId, nowIso } from '@/db/db';
 import { describeError, isGeminiError } from '@/services/geminiService';
 import { analyzeDefect, generateTestCases } from '@/services/testAI';
 import { useApiKey } from '@/hooks/useApiKey';
-import type { Defect, Requirement, TechnicalComponent, TestCase, TestLevel, TestStatus } from '@/db/types';
+import { similarDefects } from '@/lib/defectPatterns';
+import { formatDateTime } from '@/lib/format';
+import { LinkedItems } from './projects/TicketModals';
+import type { CodeLink, Defect, Requirement, TechnicalComponent, TestCase, TestLevel, TestStatus } from '@/db/types';
 import { cn } from '@/lib/cn';
 import { useReveal } from '@/lib/motion';
 
 type Tab = 'tests' | 'rtm' | 'defects' | 'release';
+const TABS: Tab[] = ['tests', 'rtm', 'defects', 'release'];
+type DefectStatus = Defect['status'];
 type RtmFilter = 'all' | 'unmapped' | 'failing';
 
+const DEFECT_STATUS: Array<[DefectStatus, string]> = [['open', 'Open'], ['in-progress', 'In progress'], ['resolved', 'Resolved'], ['closed', 'Closed']];
 const LEVELS: TestLevel[] = ['unit', 'sit', 'regression', 'uat'];
 const STATUS_LABEL: Record<TestStatus, string> = { 'not-run': 'Not run', passed: 'Pass', failed: 'Fail', blocked: 'Blocked' };
 const RTM_FILTERS: Array<[RtmFilter, string]> = [['all', 'All'], ['unmapped', 'Unmapped'], ['failing', 'Failing tests']];
@@ -26,12 +33,22 @@ const TH = 'px-4 py-3 text-left text-label-md font-medium text-on-surface-varian
 const TD = 'px-4 py-3 align-top';
 
 export default function TestingPage() {
-  const [tab, setTab] = useState<Tab>('tests');
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'tests';
+  const setTab = (t: Tab) => setParams((p) => { p.set('tab', t); return p; }, { replace: true });
   const requirements = useLiveQuery(() => db.requirements.toArray(), []);
   const projects = useLiveQuery(() => db.projects.toArray(), []);
   const tests = useLiveQuery(() => db.testCases.toArray(), []);
   const defects = useLiveQuery(() => db.defects.toArray(), []);
   const components = useLiveQuery(() => db.technicalComponents.toArray(), []);
+  const codeLinks = useLiveQuery(() => db.codeLinks.toArray(), [], []);
+  const runs = useLiveQuery(() => db.testRuns.orderBy('ranAt').reverse().toArray(), [], []);
+  /** The newest automated result for each test case. */
+  const automated = useMemo(() => {
+    const out = new Map<string, { status: 'passed' | 'failed'; at: string; name: string }>();
+    for (const r of runs) for (const x of r.results) if (!out.has(x.testCaseId)) out.set(x.testCaseId, { status: x.status, at: r.ranAt, name: r.name });
+    return out;
+  }, [runs]);
   const [selectedRequirement, setSelectedRequirement] = useState('');
   const [level, setLevel] = useState<TestLevel>('sit');
   const apiKey = useApiKey();
@@ -99,7 +116,7 @@ export default function TestingPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Testing & Quality" description="Generate tests, trace requirements through delivery, and manage defects with AI-assisted analysis." />
+      <PageHeader title="Testing & Quality" description="Write tests, trace each requirement to its result, and work through defects." />
 
       <Tabs<Tab>
         label="Testing views"
@@ -156,7 +173,7 @@ export default function TestingPage() {
                 {allTests.length === 0 ? (
                   <EmptyState icon={ClipboardList} title="No test cases yet" description="Select a requirement above and generate your first suite." />
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table, scrolls sideways">
                     <table className="w-full min-w-[900px] text-left text-body-md">
                       <thead>
                         <tr className="border-b border-outline-variant bg-surface-low">
@@ -213,7 +230,7 @@ export default function TestingPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
                   <div>
                     <h2 className="text-body-lg font-semibold">Requirements traceability matrix</h2>
-                    <p className="text-label-md font-normal text-on-surface-variant">Requirement → user story → technical component → test case → defect</p>
+                    <p className="text-label-md font-normal text-on-surface-variant">Each requirement with its story, components, tests and defects.</p>
                   </div>
                   <div role="group" aria-label="Filter requirements" className="flex gap-1">
                     {RTM_FILTERS.map(([v, l]) => (
@@ -226,7 +243,7 @@ export default function TestingPage() {
                 {filteredRows.length === 0 ? (
                   <EmptyState icon={CheckCircle2} title={rows.length === 0 ? 'No requirements to trace yet' : 'Nothing matches this filter'} description={rows.length === 0 ? 'Add requirements to a project and they appear here with their tests and defects.' : 'Try another filter.'} />
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table, scrolls sideways">
                     <table className="w-full min-w-[1050px] text-left text-label-md">
                       <thead>
                         <tr className="border-b border-outline-variant bg-surface-low">
@@ -242,6 +259,7 @@ export default function TestingPage() {
                               <td className={TD}>
                                 <div className="text-body-md font-medium">{x.r.title}</div>
                                 <span className="font-normal text-on-surface-variant">{x.r.kind}</span>
+                                <div className="mt-1"><LinkedItems entityId={x.r.id} /></div>
                               </td>
                               <td className={TD}>{x.stories.length ? x.stories.map((s) => <div key={s.id}>{s.title}</div>) : none}</td>
                               <td className={TD}>{x.linkedComponents.length ? x.linkedComponents.map((c) => <div key={c.id}>{c.name}</div>) : none}</td>
@@ -252,6 +270,7 @@ export default function TestingPage() {
                                       <li key={t.id} className="flex flex-wrap items-center gap-1.5">
                                         <span className="font-medium">{t.scenario}</span>
                                         <StatusBadge status={t.status} label={STATUS_LABEL[t.status]} />
+                                        {automated.get(t.id) && <span className="w-full font-normal text-on-surface-variant" title={automated.get(t.id)!.name}>Last automated run: {automated.get(t.id)!.status}, {formatDateTime(automated.get(t.id)!.at)}</span>}
                                       </li>
                                     ))}
                                   </ul>
@@ -295,7 +314,7 @@ export default function TestingPage() {
                   <EmptyState icon={Bug} title="No defects logged" description="Log a defect and link it to its failing test and technical components." />
                 ) : (
                   <div className="divide-y divide-outline-variant">
-                    {(defects ?? []).map((d) => <div key={d.id} data-row><DefectRow defect={d} tests={allTests} components={components ?? []} /></div>)}
+                    {(defects ?? []).map((d) => <div key={d.id} data-row><DefectRow defect={d} all={defects ?? []} code={codeLinks} tests={allTests} components={components ?? []} /></div>)}
                   </div>
                 )}
               </section>
@@ -353,16 +372,17 @@ function DefectForm({ draft, requirements, tests, components, projects, onCancel
   );
 }
 
-function DefectRow({ defect, tests, components }: { defect: Defect; tests: TestCase[]; components: TechnicalComponent[] }) {
+function DefectRow({ defect, all, code, tests, components }: { defect: Defect; all: Defect[]; code: CodeLink[]; tests: TestCase[]; components: TechnicalComponent[] }) {
   const apiKey = useApiKey();
   const [analysis, setAnalysis] = useState(defect.aiAnalysis ?? '');
   const [loading, setLoading] = useState(false);
+  const alike = useMemo(() => similarDefects(defect, all), [defect, all]);
   const run = async () => {
     setLoading(true);
     try {
       const linked = components.filter((c) => (defect.technicalComponentIds ?? []).includes(c.id));
       const tc = tests.find((t) => t.id === defect.testCaseId);
-      const text = await analyzeDefect(defect, tc, linked);
+      const text = await analyzeDefect(defect, tc, linked, alike, code.filter((l) => linked.some((c) => c.id === l.componentId)));
       setAnalysis(text);
       await db.defects.update(defect.id, { aiAnalysis: text, updatedAt: nowIso() });
     } catch (e) {
@@ -380,14 +400,31 @@ function DefectRow({ defect, tests, components }: { defect: Defect; tests: TestC
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <StatusBadge status={defect.severity} label={`${defect.severity} severity`} />
             <StatusBadge status={defect.priority} label={`${defect.priority} priority`} />
-            <StatusBadge status={defect.status} label={defect.status} />
+            <LinkedItems entityId={defect.id} />
             {(defect.screenshots ?? []).length > 0 && <span className="text-label-md font-normal text-on-surface-variant">Screenshot attached</span>}
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <select className="input w-auto" aria-label={`Status of ${defect.title}`} value={defect.status} onChange={(e) => void db.defects.update(defect.id, { status: e.target.value as DefectStatus, updatedAt: nowIso() })}>
+          {DEFECT_STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
         <button type="button" className="btn btn-secondary" onClick={() => void run()} disabled={loading || !apiKey}>
-          {loading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Sparkles size={16} aria-hidden />} AI root cause advisor
+          {loading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Sparkles size={16} aria-hidden />} Find the cause
         </button>
+        </div>
       </div>
+      {alike.length > 0 && (
+        <div className="mt-3 text-body-md">
+          <h4 className="text-label-md text-on-surface-variant">Seen before</h4>
+          <ul className="mt-1 space-y-1">
+            {alike.map((s) => (
+              <li key={s.defect.id}>
+                {s.defect.title} <span className="text-on-surface-variant">({s.defect.status}, {s.why})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {analysis && <pre className="mt-4 whitespace-pre-wrap rounded border border-outline-variant bg-surface-low p-3 text-label-md">{analysis}</pre>}
     </article>
   );

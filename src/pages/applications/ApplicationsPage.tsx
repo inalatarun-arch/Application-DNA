@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Blocks, FileUp, LayoutGrid, Pencil, Plus, Search, Table2, Trash2 } from 'lucide-react';
+import { Blocks, FileUp, LayoutGrid, PackagePlus, Pencil, Plus, Search, Table2, Trash2 } from 'lucide-react';
 import { db } from '@/db/db';
 import { CRITICAL_TIERS, countApplicationContents, deleteApplication, type ApplicationStats } from '@/db/catalog';
 import { loadSampleData } from '@/db/seed';
@@ -20,6 +20,7 @@ import BulkImportModal from './BulkImportModal';
 import type { InventoryImportResult } from '@/db/inventoryImport';
 import { CardGridSkeleton } from '@/components/ui/Skeleton';
 import { useReveal } from '@/lib/motion';
+import { importBlueprint } from '@/services/blueprint';
 import { plural } from '@/lib/plural';
 
 type View = 'grid' | 'table';
@@ -43,6 +44,8 @@ export default function ApplicationsPage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const imported = (r: InventoryImportResult, details?: string) => setNotice(`Import finished: ${r.created} application${r.created === 1 ? '' : 's'} created, ${r.updated} existing updated, ${r.modulesAdded} module${r.modulesAdded === 1 ? '' : 's'} added${r.skipped ? `, ${r.skipped} skipped` : ''}.${details ? ` ${details}` : ''}`);
+
+  const addBlueprint = (file: File) => importBlueprint(file).then((a) => setNotice(`${a.name} was added from the blueprint. Set its owners when you know them.`), (e: unknown) => setNotice(e instanceof Error ? e.message : 'The blueprint could not be read.'));
 
   const data = useLiveQuery(async () => {
     const [apps, modKeys, scrKeys, fnKeys] = await Promise.all([
@@ -101,6 +104,11 @@ export default function ApplicationsPage() {
               <FileUp size={16} aria-hidden />
               Import from file
             </button>
+            <label className="btn btn-secondary cursor-pointer focus-within:outline focus-within:outline-2">
+              <PackagePlus size={16} aria-hidden />
+              Add blueprint
+              <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addBlueprint(f); }} />
+            </label>
             <button type="button" className="btn btn-primary" onClick={() => setForm({ open: true })}>
               <Plus size={16} aria-hidden />
               New application

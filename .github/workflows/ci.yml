@@ -25,7 +25,22 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - run: npm run test:bridge
+      - run: npm run test:gateway
+      # Uses the Postgres that comes with the runner.
+      - run: npm run test:backend
       # Lint results are reported but do not fail the build yet.
       - run: npm run lint
         continue-on-error: true
       - run: npm run build
+
+  # Builds the container for private installations and checks that it answers.
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f deploy/Dockerfile -t application-dna .
+      - run: |
+          docker run -d --name dna -p 8790:8790 -e GATEWAY_TOKEN=ci-only-token-that-is-long-enough -e ALLOWED_ORIGINS=http://localhost:8790 application-dna
+          sleep 3
+          curl -fsS http://localhost:8790/ | grep -q '<div id="root"'
+          curl -fsS -H 'Origin: http://localhost:8790' -H 'Authorization: Bearer ci-only-token-that-is-long-enough' http://localhost:8790/gateway/health | grep -q '"ok":true'

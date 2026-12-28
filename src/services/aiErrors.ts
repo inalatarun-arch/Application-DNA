@@ -13,6 +13,7 @@ export type GeminiErrorCode =
   | 'TIMEOUT'
   | 'ABORTED'
   | 'NETWORK'
+  | 'LIMIT'
   | 'PARSE'
   | 'UNKNOWN';
 

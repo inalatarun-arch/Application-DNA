@@ -8,6 +8,7 @@ import RelatedPicker, { type RelatedOption } from '@/components/ui/RelatedPicker
 import SaveStatus from '@/components/ui/SaveStatus';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StringListEditor from '@/components/ui/StringListEditor';
+import { LinkedItems } from './TicketModals';
 
 interface Props {
   requirement: Requirement;
@@ -23,7 +24,7 @@ function Editor({ requirement, meetingTitle, options, onDelete }: Omit<Props, 'c
   return (
     <div className="space-y-4 border-t border-outline-variant px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SaveStatus state={state} />
+        <span className="flex flex-wrap items-center gap-3"><SaveStatus state={state} /><LinkedItems entityId={requirement.id} /></span>
         <button type="button" className="btn btn-secondary px-3 py-1" onClick={onDelete}>
           <Trash2 size={14} aria-hidden />
           Delete requirement

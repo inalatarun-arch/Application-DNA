@@ -104,7 +104,7 @@ export async function countApplicationContents(id: string): Promise<ApplicationS
 export async function deleteApplication(id: string): Promise<void> {
   await db.transaction(
     'rw',
-    [db.applications, db.modules, db.screens, db.screenMedia, db.functionalities, db.technicalComponents, db.projects],
+    [db.applications, db.modules, db.screens, db.screenMedia, db.functionalities, db.technicalComponents, db.codeLinks, db.projects],
     async () => {
       const screenIds = await db.screens.where('applicationId').equals(id).primaryKeys();
       const moduleIds = await db.modules.where('applicationId').equals(id).primaryKeys();
@@ -115,6 +115,7 @@ export async function deleteApplication(id: string): Promise<void> {
       await detachFromComponents(screenIds, functionalityIds);
       await detachComponentRefs(componentIds);
       await db.technicalComponents.bulkDelete(componentIds);
+      await db.codeLinks.where('componentId').anyOf(componentIds).delete();
 
       await db.functionalities.where('applicationId').equals(id).delete();
       await db.screenMedia.where('applicationId').equals(id).delete();
@@ -288,7 +289,8 @@ export async function createTechnicalComponent(
 }
 
 export async function deleteTechnicalComponent(id: string): Promise<void> {
-  await db.transaction('rw', db.technicalComponents, async () => {
+  await db.transaction('rw', [db.technicalComponents, db.codeLinks], async () => {
+    await db.codeLinks.where('componentId').equals(id).delete();
     await detachComponentRefs([id]);
     await db.technicalComponents.delete(id);
   });

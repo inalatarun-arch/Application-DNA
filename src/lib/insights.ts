@@ -1,5 +1,6 @@
 /** Rule-based checks over the repository: what needs attention, found without calling the AI. */
-import type { Application, Artifact, Defect, DeliveryDocument, Functionality, Project, Requirement, TestCase } from '@/db/types';
+import { collectStatements, findConflicts, type RuleConflict } from './conflicts';
+import type { Application, Artifact, CodeLink, Defect, DeliveryDocument, Functionality, Project, Requirement, TechnicalComponent, TestCase, TestRun } from '@/db/types';
 
 export interface InsightSnapshot {
   applications: Application[];
@@ -10,6 +11,11 @@ export interface InsightSnapshot {
   defects: Defect[];
   artifacts: Artifact[];
   documents: DeliveryDocument[];
+  components?: TechnicalComponent[];
+  codeLinks?: CodeLink[];
+  testRuns?: TestRun[];
+  /** Contradictions the AI found earlier; ones whose rules have since changed are dropped. */
+  aiConflicts?: RuleConflict[];
 }
 
 export type InsightSeverity = 'high' | 'medium' | 'low';
@@ -77,7 +83,32 @@ export function buildInsights(s: InsightSnapshot, now: number = Date.now()): Ins
     return added ? [{ id: d.id, label: d.title, note: `${added} requirement${added === 1 ? '' : 's'} added since`, to: '/studio' }] : [];
   });
 
+  const statements = collectStatements(live, s.functionalities);
+  const byRule = findConflicts(statements);
+  const pairOf = (c: RuleConflict) => [c.a.recordId, c.b.recordId].sort().join('|');
+  const known = new Set(byRule.map(pairOf));
+  const stillThere = new Set(statements.map((x) => `${x.recordId}|${x.text}`));
+  const byAi = (s.aiConflicts ?? []).filter((c) => !known.has(pairOf(c)) && [c.a, c.b].every((x) => stillThere.has(`${x.recordId}|${x.text}`)));
+  const conflict = (c: RuleConflict, note = ''): InsightItem => ({ id: `${c.a.recordId}|${c.b.recordId}`, label: `"${c.a.text}" against "${c.b.text}"`, note: `${c.reason}${note}`, to: c.a.to });
+
+  const componentOf = new Map((s.components ?? []).map((c) => [c.id, c]));
+  const stale = (s.codeLinks ?? []).filter((l) => l.commitSha !== l.reviewedSha && componentOf.has(l.componentId));
+  const lastRun = new Map<string, TestRun>();
+  for (const r of [...(s.testRuns ?? [])].sort((a, b) => a.ranAt.localeCompare(b.ranAt))) if (r.outcome === 'passed' || r.outcome === 'failed') lastRun.set(`${r.projectId}|${r.name}`, r);
+
   const all: Insight[] = [
+    {
+      id: 'conflicting-rules', severity: 'high', title: 'Rules that contradict each other', why: 'Whichever one gets built, the other is wrong. Agree on one with the business owner.',
+      items: [...byRule.map((c) => conflict(c)), ...byAi.map((c) => conflict(c, '. Found by the AI check'))],
+    },
+    {
+      id: 'failed-runs', severity: 'high', title: 'Latest automated run failed', why: 'Results from before this run may no longer hold.',
+      items: [...lastRun.values()].filter((r) => r.outcome === 'failed').map((r) => ({ id: r.id, label: r.name, note: projectName.get(r.projectId), to: '/testing?tab=release' })),
+    },
+    {
+      id: 'code-changed', severity: 'medium', title: 'Code changed since the documentation was checked', why: 'Open the component, compare it with the change, then mark it as checked.',
+      items: stale.map((l) => ({ id: l.id, label: componentOf.get(l.componentId)!.name, note: `${l.path}: ${l.commitMessage}`, to: `/applications/${l.applicationId}/technical/${l.componentId}` })),
+    },
     {
       id: 'severe-defects', severity: 'high', title: 'Serious defects still open', why: 'Critical and high severity defects block sign-off.',
       items: open.filter((d) => d.severity === 'critical' || d.severity === 'high').map((d) => ({ id: d.id, label: d.title, note: d.severity, to: '/testing' })),

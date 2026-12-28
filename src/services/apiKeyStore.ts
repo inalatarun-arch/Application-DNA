@@ -85,9 +85,20 @@ export function hasStoredKey(provider: ProviderId): boolean {
 export interface ProxyConfig {
   url: string;
   token: string;
+  /** Team workspace the request belongs to, when signed in to one. */
+  workspace?: string;
+}
+
+/** Set while AI runs through the connector gateway. The token is a short-lived session, so it is kept in memory only. */
+let managedProxy: ProxyConfig | null = null;
+export function setManagedProxy(next: ProxyConfig | null): void {
+  const changed = managedProxy?.url !== next?.url;
+  managedProxy = next;
+  if (changed) window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
 export function getProxy(): ProxyConfig {
+  if (managedProxy) return managedProxy;
   let token = '';
   try {
     token = getKey('proxy');

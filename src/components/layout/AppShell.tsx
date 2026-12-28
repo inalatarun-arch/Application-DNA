@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AiKeyBanner } from '@/components/AiKeyBanner';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePersistentState } from '@/hooks/usePersistentState';
-import { useEnter } from '@/lib/motion';
+import { usePageEnter } from '@/lib/motion';
+import { NAV_ITEMS } from '@/config/nav';
+import { ReadOnlyError } from '@/db/changeLog';
+import { toast } from '@/lib/toast';
+import PageSkeleton from '@/components/ui/Skeleton';
+import Toaster from '@/components/ui/Toaster';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import CommandPalette from './CommandPalette';
-import CopilotPanel from './CopilotPanel';
-import { FEATURES } from '@/config/features';
-import GlobalAssistantButton from './GlobalAssistantButton';
 
 export default function AppShell() {
   const isMobile = useMediaQuery('(max-width: 767px)');
@@ -17,12 +19,12 @@ export default function AppShell() {
   const [collapsed, setCollapsed] = usePersistentState('eih.sidebar.collapsed', false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const pageRef = useRef<HTMLDivElement>(null);
   // Animate between top-level sections, not between tabs inside one record, so working views stay still.
-  useEnter(pageRef, pathname.split('/')[1] ?? '');
+  const section = pathname.split('/')[1] ?? '';
+  usePageEnter(pageRef, section, NAV_ITEMS.findIndex((i) => i.to === `/${section}`));
 
   // Tablet always shows the icon rail; desktop honours the saved preference.
   const rail = isTablet || collapsed;
@@ -39,13 +41,25 @@ export default function AppShell() {
       if (key === 'k') {
         e.preventDefault();
         setSearchOpen((o) => !o);
-      } else if (key === 'j' && FEATURES.copilot) {
+      } else if (key === 'j') {
         e.preventDefault();
-        setCopilotOpen((o) => !o);
+        void navigate('/assistant');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [navigate]);
+
+  // Someone with view access can press any button; the database refuses the change and this says why.
+  useEffect(() => {
+    const onRejected = (e: PromiseRejectionEvent) => {
+      const err = e.reason as { name?: string; inner?: unknown; message?: string } | undefined;
+      if (!(err instanceof ReadOnlyError) && !(err?.inner instanceof ReadOnlyError) && !/view access to this workspace/.test(err?.message ?? '')) return;
+      e.preventDefault();
+      toast(new ReadOnlyError().message, 'error');
+    };
+    window.addEventListener('unhandledrejection', onRejected);
+    return () => window.removeEventListener('unhandledrejection', onRejected);
   }, []);
 
   return (
@@ -66,17 +80,12 @@ export default function AppShell() {
         <main id="main" className="flex-1 overflow-y-auto">
           <div ref={pageRef} className="mx-auto w-full max-w-[1280px] p-4 pb-24 md:p-8 md:pb-24">
             <AiKeyBanner onOpenSettings={() => navigate('/settings')} />
-            <Outlet />
+            <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
           </div>
         </main>
       </div>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-      {FEATURES.copilot && (
-        <>
-          <GlobalAssistantButton onClick={() => setCopilotOpen(true)} hidden={copilotOpen} />
-          <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)} />
-        </>
-      )}
+      <Toaster />
     </div>
   );
 }

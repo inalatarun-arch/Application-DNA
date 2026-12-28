@@ -31,6 +31,12 @@ const TABLE_LABELS: Record<string, string> = {
   defects: 'Defects',
   changeLog: 'Change history entries',
   assistantTasks: 'Assistant tasks',
+  agents: 'Your own specialists',
+  testRuns: 'Test runs',
+  externalLinks: 'Links to other tools',
+  codeLinks: 'Links to code',
+  timings: 'Timed work',
+  aiUsage: 'AI requests',
   settings: 'Settings',
 };
 
@@ -112,7 +118,7 @@ export default function DataManagement() {
             {Object.entries(TABLE_LABELS).map(([key, label]) => (
               <tr key={key}>
                 <th scope="row" className="py-2 pr-4 text-left font-normal text-on-surface-variant">{label}</th>
-                <td className="py-2 text-right font-medium tabular-nums">{counts ? counts[key] ?? 0 : '–'}</td>
+                <td className="py-2 text-right font-medium tabular-nums">{counts ? counts[key] ?? 0 : '-'}</td>
               </tr>
             ))}
           </tbody>

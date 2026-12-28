@@ -7,7 +7,12 @@ import type { Project } from '@/db/types';
 import { useGraphSource } from '@/hooks/useGraphSource';
 import Section from '@/components/ui/Section';
 import { backlogToCsv, backlogToMarkdown, fileBase, impactToMarkdown, meetingToMarkdown, saveText, sorted } from '@/lib/exporters';
+import { downloadBlob, slug } from '@/lib/download';
+import { markdownToDocx } from '@/lib/docx';
+import { formatDateTime } from '@/lib/format';
 import type { ImpactAssessment } from '@/services/impactAI';
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 function parse(content: string): ImpactAssessment | null {
   try {
@@ -25,6 +30,7 @@ export default function DeliverablesTab({ project }: { project: Project }) {
   const candidates = useLiveQuery(() => db.candidates.where('projectId').equals(project.id).toArray(), [project.id]);
   const artifacts = useLiveQuery(() => db.artifacts.where('projectId').equals(project.id).filter((a) => a.kind === 'impact-assessment').toArray(), [project.id]);
 
+  const packs = useLiveQuery(() => db.artifacts.where('projectId').equals(project.id).filter((a) => a.kind === 'delivery-pack').toArray(), [project.id], []);
   const fnName = useMemo(() => new Map((source?.functionalities ?? []).map((f) => [f.id, f.name])), [source]);
   const reqs = requirements ?? [];
   const mts = useMemo(() => [...(meetings ?? [])].sort((a, b) => b.meetingDate.localeCompare(a.meetingDate)), [meetings]);
@@ -49,7 +55,7 @@ export default function DeliverablesTab({ project }: { project: Project }) {
 
   return (
     <div className="space-y-6">
-      <Section title="Readiness for the functional requirements document" description="The FRD and TDD are generated from approved requirements in the FRD/TDD Studio, which arrives in a later step.">
+      <Section title="Readiness for the functional requirements document" description="Once these are done, write the FRD and TDD in the Studio.">
         <ul className="divide-y divide-outline-variant rounded border border-outline-variant">
           {checks.map((c) => (
             <li key={c.label} className="flex items-center gap-3 px-3 py-2">
@@ -58,7 +64,7 @@ export default function DeliverablesTab({ project }: { project: Project }) {
             </li>
           ))}
         </ul>
-        <p className="text-body-md text-on-surface-variant">{ready ? 'Everything needed for FRD generation is in place.' : 'Complete the open items above before generating the FRD.'}</p>
+        <p className="text-body-md text-on-surface-variant">{ready ? 'Everything the FRD needs is in place.' : 'Complete the open items above before generating the FRD.'}</p>
       </Section>
 
       <Section title="Documents you can download now">
@@ -90,6 +96,24 @@ export default function DeliverablesTab({ project }: { project: Project }) {
             </button>
           </li>
         </ul>
+      </Section>
+
+      <Section title="Delivery packs" description="One document with the impact, rules, tests, risks and sign-off for a change.">
+        {packs.length === 0 ? (
+          <p className="text-body-md text-on-surface-variant">None yet. <Link to={`/assistant?q=${encodeURIComponent(`Prepare a delivery pack for ${project.name}`)}`} className="underline">Ask the Assistant to prepare one</Link>.</p>
+        ) : (
+          <ul className="divide-y divide-outline-variant rounded border border-outline-variant">
+            {[...packs].sort((a, b) => b.version - a.version).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
+                <span><span className="block font-medium">Version {p.version}</span><span className="block text-body-md text-on-surface-variant">{formatDateTime(p.createdAt)}</span></span>
+                <span className="flex gap-2">
+                  <button type="button" className="btn btn-secondary px-3 py-1.5" onClick={() => downloadBlob(new Blob([markdownToDocx(p.content, { title: `${project.name}: Delivery pack`, subtitle: `Version ${p.version}`, headerText: project.name, images: new Map() }).slice().buffer as ArrayBuffer], { type: DOCX }), `${slug(project.name)}-delivery-pack.docx`)}><Download size={14} aria-hidden />Word</button>
+                  <button type="button" className="btn btn-secondary px-3 py-1.5" onClick={() => saveText(`${fileBase(project.name, 'delivery-pack')}.md`, p.content)}><Download size={14} aria-hidden />Markdown</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       <Section title="Meeting minutes">

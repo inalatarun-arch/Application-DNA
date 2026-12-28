@@ -9,6 +9,7 @@ import {
 } from '@/db/delivery';
 import type { DeliveryApproval, DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryStory, Requirement, RequirementTrace } from '@/db/types';
 import PageHeader from '@/components/ui/PageHeader';
+import PublishButton from './PublishButton';
 import { MarkdownPreview } from '@/components/MarkdownPreview';
 import { useApiKey } from '@/hooks/useApiKey';
 import { useGraphSource } from '@/hooks/useGraphSource';
@@ -213,6 +214,7 @@ export default function StudioPage() {
         <button type="button" className="btn btn-secondary" disabled={!text.trim() || working} onClick={downloadDocx}><Download size={15} aria-hidden />DOCX</button>
         <button type="button" className="btn btn-secondary" disabled={!text.trim()} onClick={() => downloadBlob(new Blob([text], { type: 'text/markdown' }), `${slug(project?.name ?? 'project')}-${type}.md`)}><Download size={15} aria-hidden />Markdown</button>
         <button type="button" className="btn btn-secondary" disabled={!projectId} onClick={exportRtm}><Table2 size={15} aria-hidden />RTM</button>
+        <PublishButton doc={doc} unsaved={dirty} />
       </div>
       {!apiKey && <p className="mb-4 text-body-md text-on-surface-variant">Unlock or configure AI in Settings to generate and revise. Editing, versions, approval and downloads work without it.</p>}
       {progress && (
@@ -245,7 +247,7 @@ export default function StudioPage() {
             {view === 'edit' || !text.trim() ? (
               <textarea aria-label="Document Markdown" className="min-h-[640px] w-full border-0 bg-transparent font-mono text-sm outline-none" value={text} onChange={(e) => { setText(e.target.value); setDirty(true); }} placeholder={`Generate a ${LABEL[type]} or write Markdown here.`} />
             ) : (
-              <div className="max-h-[75dvh] overflow-auto rounded border border-outline-variant bg-white p-5"><MarkdownPreview markdown={text} /></div>
+              <div className="max-h-[75dvh] overflow-auto rounded border border-outline-variant bg-surface-lowest p-5"><MarkdownPreview markdown={text} /></div>
             )}
             <form className="flex flex-wrap items-end gap-2 border-t border-outline-variant pt-3" onSubmit={(e) => { e.preventDefault(); revise(); }}>
               <div className="min-w-[240px] flex-1">

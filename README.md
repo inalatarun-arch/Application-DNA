@@ -1,7 +1,7 @@
 # Application DNA
 
-AI-powered application knowledge and delivery management platform. Runs fully in the browser:
-React + TypeScript + Tailwind, local data in IndexedDB (Dexie), AI via your own Gemini API key.
+One place for what your applications do and for the projects that change them. Runs fully in the browser:
+React, TypeScript and Tailwind, with data in IndexedDB (Dexie) and AI through your own key. Sharing with a team and connecting company tools are optional.
 
 ## Run locally
 ```bash
@@ -22,10 +22,23 @@ npm run build      # type-check + production build into dist/
 
 ## Documentation
 
-- [Application DNA Product & User Guide](docs/APPLICATION-DNA-PRODUCT-USER-GUIDE.md) — product overview, capabilities, user workflows, AI behavior, operating guidance, current limitations and recommended BA lifecycle.
+- [Application DNA Product & User Guide](docs/APPLICATION-DNA-PRODUCT-USER-GUIDE.md): product overview, capabilities, user workflows, AI behavior, operating guidance, current limitations and recommended BA lifecycle.
+- [Team workspace](backend/README.md): share data with roles.
+- [Connector gateway](gateway/README.md): Jira, Azure DevOps, ServiceNow, Confluence, SharePoint, Teams.
+- [Browser tests](e2e/README.md).
 
 ## What's new in this version
-- **Assistant**: ask about the repository or ask it to draft requirements, test cases, defects and impact assessments. Nothing is saved until you approve it. Supports screenshots, one-off screen capture, dictation where the browser offers it, saved tasks and a short memory.
+- **Assistant**: picks the right specialist for each question, cites records inside the answer, and prepares a delivery pack (impact, missing tests, conflicting rules, risks, sign-off) in one request. You can write your own specialists and share your screen.
+- **Contradicting rules**: found by comparing numbers and wording, and with AI when you ask.
+- **Defects**: earlier defects like the open one are shown and used when looking for the cause.
+- **Release**: automated runs are kept and appear in the RTM; a status report is worked out from the records.
+- **GitHub** (Connections): link components to files, get an alert when the code changes, record builds. Reads only.
+- **Company tools** (Connections): ready for keys. Needs the gateway.
+- **Team**: shared workspace with viewer, editor, approver and admin. Needs a Supabase project.
+- **Time saved**: time work by hand and with the app, and compare the medians.
+- **AI usage and limit** (Settings): tokens per feature, optional cost, and a monthly stop.
+- **Blueprints**: save one application's knowledge as a file and add it to another workspace.
+- **Assistant basics**: ask about the repository or ask it to draft requirements, test cases, defects and impact assessments. Nothing is saved until you approve it. Supports screenshots, one-off screen capture, dictation where the browser offers it, saved tasks and a short memory.
 - **Alerts**: rule-based checks for gaps and risks (no AI).
 - **Change history**: every create, update and delete, with the Assistant's changes marked.
 - **Sign-off**: a document is approved only when every required role has approved.
