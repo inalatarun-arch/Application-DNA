@@ -35,6 +35,8 @@ export const TABLES = {
 const cols = (c: readonly string[]) => `Markdown table with exactly these columns: ${c.join(' | ')}.`;
 export const USE_CASE_ROWS = ['Goal', 'Actors', 'Pre-Conditions', 'Steps', 'Post-Conditions', 'Summary'];
 
+export const DEFAULT_TDD_TITLES = ['Architecture', 'Components', 'Data Design', 'APIs', 'Integrations', 'Error Handling', 'Deployment', 'Security', 'Performance'];
+
 /** Sections 1 and 2. */
 export const FDD_PART_OVERVIEW: TplSection[] = [
   t(1, '1', 'Introduction', ''),

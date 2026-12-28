@@ -17,13 +17,19 @@ with sync_playwright() as pw:
     put(page, 'testCases', [{'id': 't1', **k, 'projectId': 'p1', 'requirementIds': ['r1'], 'level': 'sit', 'scenario': 'S', 'steps': ['a'], 'expectedResult': 'e', 'status': 'failed', 'priority': 'high'}])
     put(page, 'defects', [{'id': 'd1', **k, 'projectId': 'p1', 'title': 'D', 'description': 'd', 'severity': 'critical', 'priority': 'high', 'status': 'open', 'technicalComponentIds': [], 'screenshots': []}])
     put(page, 'timings', [{'id': 'x1', **k, 'activity': 'Impact analysis', 'method': 'manual', 'minutes': 60, 'note': ''}])
+    sec = lambda i, title, src, **x: {'id': f's{i}', 'level': 1, 'title': title, 'guidance': 'Say why', 'source': src, 'required': False, 'columns': [], **x}
+    tpl = lambda i, kind, state, **x: {'id': i, **k, 'name': f'Our {kind}', 'kind': kind, 'scope': 'organisation', 'scopeId': '', 'state': state, 'sections': [], 'columns': [], 'notes': ['A note'], **x}
+    put(page, 'teams', [{'id': 'tm', **k, 'name': 'Payments', 'description': ''}])
+    put(page, 'organizationTemplates', [tpl('tpl', 'brd', 'pending', submittedBy='ed@x.com', sections=[sec(1, 'Purpose', 'ai'), sec(2, 'Needs', 'requirements', columns=[{'title': 'ID', 'field': 'code'}])]), tpl('tests', 'testcases', 'draft', reviewNote='Add a status column', columns=[{'title': 'Scenario', 'field': 'scenario'}, {'title': 'Data', 'field': 'custom'}])])
     routes = ['/', '/applications', '/applications/catalog', f'/applications/{a}', f"/applications/{s['applicationId']}/screens/{s['id']}", f"/applications/{c['applicationId']}/technical/{c['id']}", '/knowledge-graph', '/knowledge-graph/flows', '/projects', '/projects/p1', '/projects/p1?tab=notes', '/projects/p1?tab=requirements', '/projects/p1?tab=deliverables', '/studio',
+              '/templates', '/templates?tab=teams', '/templates?tab=rules', '/templates/tpl', '/templates/tests',
               '/testing', '/testing?tab=rtm', '/testing?tab=defects', '/testing?tab=release', '/assistant', '/alerts', '/time', '/history', '/connections', '/connections?tab=tools', '/team', '/settings']
     page.reload(); page.wait_for_timeout(500); page.evaluate(AXE)
     for theme in ['light', 'dark']:
         if theme == 'dark': page.get_by_role('button', name='Switch to dark theme').click()
         for r in routes:
             go(page, r, 1300)
+            if r == '/templates/tpl': page.get_by_role('button', name='Open Needs').click(); page.wait_for_timeout(300)
             v = page.evaluate("()=>axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21aa']}).then(r=>r.violations.map(v=>[v.id,v.impact,v.nodes.length,v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.any[0]?.message||'').slice(0,140))]))")
             check(f'{theme} {re.sub("[0-9a-f-]{36}", "…", r)}: no accessibility problems', not v, v)
     page.get_by_role('button', name='Switch to light theme').click()

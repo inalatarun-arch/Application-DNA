@@ -50,6 +50,7 @@ export interface ProjectInput {
   targetDate: string;
   applicationIds: string[];
   moduleIds: string[];
+  teamId: string;
 }
 
 export const emptyProjectInput = (): ProjectInput => ({
@@ -62,6 +63,7 @@ export const emptyProjectInput = (): ProjectInput => ({
   targetDate: '',
   applicationIds: [],
   moduleIds: [],
+  teamId: '',
 });
 
 export async function createProject(input: ProjectInput): Promise<Project> {

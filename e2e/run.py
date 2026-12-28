@@ -1,5 +1,5 @@
 """Drives the built app in a real Chrome against stand-ins. Usage: python3 e2e/run.py [folder of the previous build]"""
-import shutil, sys
+import shutil, sys, zipfile
 from lib import *
 from playwright.sync_api import sync_playwright
 
@@ -39,7 +39,7 @@ def upgrade(page):
 def pages(page):
     a = rows(page, 'applications')[0]['id']; m = rows(page, 'modules')[0]['id']; s = rows(page, 'screens')[0]; c = rows(page, 'technicalComponents')[0]
     for route, heading in [('/', None), ('/applications', 'Applications'), ('/applications/catalog', None), (f'/applications/{a}', None), (f'/applications/{a}/modules/{m}', None), (f"/applications/{s['applicationId']}/screens/{s['id']}", None),
-                           (f'/applications/{a}/technical', None), (f"/applications/{c['applicationId']}/technical/{c['id']}", None), ('/knowledge-graph', None), ('/knowledge-graph/flows', None), ('/projects', None), ('/projects/p1', None), ('/studio', 'FDD / TDD Studio'),
+                           (f'/applications/{a}/technical', None), (f"/applications/{c['applicationId']}/technical/{c['id']}", None), ('/knowledge-graph', None), ('/knowledge-graph/flows', None), ('/projects', None), ('/projects/p1', None), ('/studio', 'Document Studio'), ('/templates', 'Templates'), ('/templates?tab=teams', 'Templates'), ('/templates?tab=rules', 'Templates'), ('/templates/none', None),
                            ('/testing', None), ('/assistant', 'Assistant'), ('/alerts', 'Alerts'), ('/time', 'Time saved'), ('/history', 'Change history'), ('/connections', 'Connections'), ('/connections?tab=tools', 'Connections'), ('/team', 'Team'), ('/settings', 'Settings'), ('/nowhere', None)]:
         go(page, route, 900)
         h = page.locator('main h1')
@@ -207,7 +207,7 @@ def studio(page):
     check('diagrams are drawn', page.locator('main svg[id*="mermaid"], main .mermaid svg, main svg[aria-roledescription]').count() > 0)
     shot(page, 'studio', False)
     with page.expect_download(timeout=30000) as d:
-        page.get_by_role('button', name='DOCX').click()
+        page.get_by_role('button', name='Word', exact=True).click()
     check('it downloads as Word', open(d.value.path(), 'rb').read(2) == b'PK')
     page.get_by_role('button', name='Submit for approval').click(); page.wait_for_timeout(500)
     needed = page.get_by_label('Approver role').locator('option').evaluate_all('o=>o.map(x=>x.value)')
@@ -219,6 +219,160 @@ def studio(page):
     check('it is approved only after every role signs', doc['status'] == 'approved' and len(rows(page, 'deliveryApprovals')) >= 2, [doc['status'], len(rows(page, 'deliveryApprovals'))])
     go(page, '/knowledge-graph/flows', 1500); shot(page, 'flows', False)
     go(page, '/knowledge-graph', 1500); shot(page, 'graph', False)
+
+
+FIX = os.path.join(REPO, 'e2e/fixtures/')
+def xml(path, part='word/document.xml'):
+    return zipfile.ZipFile(path).read(part).decode()
+def plain(path):
+    return re.sub('<[^>]+>', ' ', xml(path))
+def download(page, button):
+    with page.expect_download(timeout=30000) as d: button.click()
+    out = f'{OUT}/{d.value.suggested_filename}'; d.value.save_as(out); return out
+def upload(page, kind, name, file, scope='organisation', place=''):
+    go(page, '/templates', 800); page.get_by_role('button', name='Upload a template').click(); dlg = page.get_by_role('dialog')
+    dlg.get_by_label('What is it for?').select_option(kind); dlg.locator('input[type=file]').set_input_files(FIX + file); dlg.get_by_text(re.compile('^Found')).wait_for()
+    dlg.get_by_label('Name', exact=True).fill(name); dlg.get_by_label('Used by').select_option(scope)
+    if place: dlg.get_by_label('Team' if scope == 'team' else 'Application').select_option(label=place)
+    dlg.get_by_role('button', name='Continue').click(); page.get_by_role('heading', name=name).wait_for(); page.wait_for_timeout(700)
+
+
+@section('Templates: teams, upload, matching, publishing')
+def templates(page):
+    go(page, '/templates', 900); shot(page, 'templates-empty')
+    check('without templates everything uses our format', page.get_by_label('Which template is used').inner_text().count('Application DNA format') == 5)
+    go(page, '/templates?tab=teams', 700)
+    for t in ['Payments', 'payments']:
+        page.get_by_label('New team').fill(t); page.get_by_role('button', name='Add team').click(); page.wait_for_timeout(400)
+    check('two teams cannot share a name', len(rows(page, 'teams')) == 1 and page.get_by_role('alert').count() == 1)
+    page.get_by_label('Payment controls').select_option(label='Payments'); page.wait_for_timeout(400); shot(page, 'templates-teams')
+    check('a project belongs to a team', next(p for p in rows(page, 'projects') if p['id'] == 'p1').get('teamId') == rows(page, 'teams')[0]['id'])
+
+    # A file it cannot use is explained, and nothing is saved.
+    go(page, '/templates', 700); page.get_by_role('button', name='Upload a template').click(); dlg = page.get_by_role('dialog'); page.wait_for_timeout(500)
+    dlg.locator('input[type=file]').set_input_files({'name': 'old.docx', 'mimeType': 'application/msword', 'buffer': b'\xd0\xcf\x11\xe0rest'}); dlg.get_by_role('alert').wait_for()
+    check('an old .doc file is explained', 'older .doc' in dlg.get_by_role('alert').inner_text() and dlg.get_by_role('button', name='Continue').is_disabled())
+    page.keyboard.press('Escape'); page.wait_for_timeout(500)
+
+    upload(page, 'brd', 'Harbour BRD', 'harbour-brd.docx')
+    check('the first guess fits the headings', page.get_by_label('What fills 4. Business requirements').input_value() == 'requirements' and page.get_by_label('What fills 6. Sign-off').input_value() == 'approvals' and page.get_by_label('What fills 3. Regulatory statement').input_value() == 'text')
+    page.get_by_role('button', name='Open 4. Business requirements').click(); page.wait_for_timeout(300)
+    page.get_by_label('What fills Regulatory reference').select_option('kind'); page.get_by_text('Must not be empty').click(); shot(page, 'template-editor')
+    page.get_by_text('All changes saved').wait_for()
+    sample = download(page, page.get_by_role('button', name='Download sample'))
+    check('a sample can be downloaded before publishing', 'Hold large payments' in plain(sample) and 'To be completed' in plain(sample))
+    check('nothing is used before it is published', not any(t.get('published') for t in rows(page, 'organizationTemplates')))
+    page.get_by_role('button', name='Publish', exact=True).click(); toast(page, 'Published'); page.wait_for_timeout(400)
+    check('publishing puts version 1 in use', page.get_by_text('In use, v1').count() == 1 and page.get_by_role('button', name='Publish changes').is_disabled())
+
+    upload(page, 'brd', 'Payments BRD', 'no-heading-styles.docx', 'team', 'Payments')
+    check('guessed headings carry a warning', page.get_by_text('guessed from bold').count() == 1)
+    page.get_by_role('button', name='Move 2. Design up').count(); page.get_by_role('button', name='Open 2. Design').click(); page.wait_for_timeout(300)
+    page.get_by_role('button', name='Move 2. Design up').click(); page.wait_for_timeout(900)
+    check('a section moves with what is under it', [s['title'] for s in next(t for t in rows(page, 'organizationTemplates') if t['name'] == 'Payments BRD')['sections']] == ['2. Design', '2.1 Data', '1. Overview'])
+    page.get_by_role('button', name='Publish', exact=True).click(); toast(page, 'Published')
+    upload(page, 'signoff', 'Harbour sign-off', 'harbour-signoff.docx'); page.get_by_role('button', name='Publish', exact=True).click(); toast(page, 'Published')
+    upload(page, 'testcases', 'Harbour tests', 'harbour-tests.xlsx')
+    check('sheet columns are matched', page.get_by_label('What fills Test Steps').input_value() == 'steps' and page.get_by_label('What fills Preconditions').input_value() == 'custom'); shot(page, 'template-sheet')
+    page.get_by_role('button', name='Publish', exact=True).click(); toast(page, 'Published')
+    go(page, '/templates', 900); which = page.get_by_label('Which template is used').inner_text(); shot(page, 'templates')
+    check('the page shows what a project gets', 'Payments BRD' in which and 'Harbour tests' in which and 'Harbour sign-off' in which and which.count('Application DNA format') == 2, which)
+
+
+@section('Templates: writing and downloading documents')
+def template_docs(page):
+    main = page.locator('main'); text = lambda: main.inner_text()
+    go(page, '/studio', 900); main.get_by_label('Project').first.select_option('p1'); main.get_by_label(re.compile('^Document(?! Markdown)')).select_option('brd'); page.wait_for_timeout(900)
+    pick = main.get_by_label(re.compile('^Template'))
+    check('the team template is chosen by itself', 'Payments BRD (Payments)' in pick.locator('option:checked').inner_text())
+    pick.select_option(label='Harbour BRD (Whole organisation)'); page.get_by_role('button', name='Generate', exact=True).click()
+    brd = lambda: next((d for d in rows(page, 'deliveryDocuments') if d['type'] == 'brd' and d['content']), None)
+    wait(page, brd, 30000); page.wait_for_timeout(1200); d = brd()
+    check('it follows the company headings', re.findall('^#+ (.*)$', d['content'], re.M) == ['1. Purpose of this document', '2. Business need', '2.1 Problem', '2.2 Goals', '3. Regulatory statement', '4. Business requirements', '5. Applications affected', '6. Sign-off'], d['content'][:400])
+    check('requirements come from the records, company text is kept', 'Hold large payments' in d['content'] and 'seven years' in d['content'] and 'Written by AI for 2.1 Problem' in d['content'])
+    check('it says what AI wrote', page.get_by_label('Check before you send it').get_by_text('3 sections were written by AI').count() == 1, page.get_by_label('Check before you send it').inner_text())
+    shot(page, 'studio-template')
+    word = download(page, page.get_by_role('button', name='Word', exact=True)); body = plain(word)
+    check('Word keeps the cover, colours, logo and landscape page', 'Business Requirements: Payment controls' in re.sub(' +', ' ', body) and '7A1F3D' in xml(word) and 'landscape' in xml(word) and any('image' in n for n in zipfile.ZipFile(word).namelist()))
+    check('the instructions are gone', 'Describe in two sentences' not in body and 'REG 12' not in body)
+    page.get_by_role('button', name='Submit for approval').click(); page.wait_for_timeout(500)
+    page.get_by_label('Approver role').select_option('business-owner'); page.get_by_label('Reviewer name').fill('Meera Nair'); page.get_by_role('button', name='Approve').click(); page.wait_for_timeout(900)
+    check('the preview shows the approval at once', page.locator('.md-body, main table').filter(has_text='Meera Nair').count() > 0)
+    check('the next download carries it', 'Meera Nair' in plain(download(page, page.get_by_role('button', name='Word', exact=True))))
+    sign = plain(download(page, page.get_by_role('button', name='Sign-off page')))
+    check('the sign-off page uses its own file', 'Sign-off sheet for Payment controls' in re.sub(' +', ' ', sign) and 'Meera Nair' in sign and 'Approved' in sign and 'Waiting' in sign, sign[:500])
+
+    # The template changes; the document does not.
+    go(page, '/templates', 700); page.get_by_role('link', name=re.compile('Harbour BRD')).first.click(); page.wait_for_timeout(700)
+    page.get_by_role('button', name='Open 3. Regulatory statement').click(); page.get_by_label('Text to put in every document').fill('Kept for ten years for {{project}}.'); page.get_by_text('All changes saved').wait_for(); page.wait_for_timeout(300)
+    check('an edit stays a draft beside the version in use', page.get_by_text('Unpublished changes').count() == 1)
+    page.get_by_role('button', name='Publish changes').click(); toast(page, 'Published'); page.wait_for_timeout(400)
+    go(page, '/studio', 1200)
+    check('the document is left alone and says the template changed', 'The template has changed since' in text() and 'seven years' in brd()['content'])
+    main.get_by_label(re.compile('^Template')).select_option(label='Harbour BRD (Whole organisation)'); page.get_by_role('button', name='Regenerate').click(); wait(page, lambda: brd()['template']['version'] == 2, 30000); page.wait_for_timeout(800)
+    check('regenerating uses the new version and keeps the old text in the history', 'ten years for Payment controls' in text() and any('seven years' in v['content'] for v in rows(page, 'deliveryDocumentVersions')))
+
+    # Two applications with their own templates: the app asks.
+    apps = rows(page, 'applications'); p = next(x for x in rows(page, 'projects') if x['id'] == 'p1')
+    if len(apps) < 2: put(page, 'applications', [base('app2', name='Ledger', vendor='Custom', domain='Finance', technicalStack=[], criticalTier=apps[0]['criticalTier'], description='', businessOwner='', technicalOwner='', tags=[])]); apps = rows(page, 'applications')
+    old = p['applicationIds']; p['applicationIds'] = [a['id'] for a in apps[:2]]; put(page, 'projects', [p])
+    for a in apps[:2]:
+        go(page, '/templates', 600); page.reload(); page.wait_for_timeout(800); page.get_by_role('button', name='Start from our format').click(); dlg = page.get_by_role('dialog')
+        dlg.get_by_label('What is it for?').select_option('tdd'); dlg.get_by_label('Name', exact=True).fill(f"{a['name']} TDD"); dlg.get_by_label('Used by').select_option('application'); dlg.get_by_label('Application').select_option(a['id']); dlg.get_by_role('button', name='Continue').click()
+        page.get_by_role('button', name='Publish', exact=True).click(); toast(page, 'Published'); page.wait_for_timeout(300)
+    go(page, '/studio', 900); main.get_by_label(re.compile('^Document(?! Markdown)')).select_option('tdd'); page.wait_for_timeout(900)
+    check('two applications with different templates: it asks', 'have their own templates' in text() and page.get_by_role('button', name=re.compile('^(Reg|G)enerate$')).is_disabled())
+    main.get_by_label(re.compile('^Template')).select_option(label=f"{apps[0]['name']} TDD ({apps[0]['name']})"); page.wait_for_timeout(300)
+    check('choosing one unlocks it', page.get_by_role('button', name=re.compile('^(Reg|G)enerate$')).is_enabled())
+    p['applicationIds'] = old; put(page, 'projects', [p]); drop(page, 'applications', 'app2')
+    main.get_by_label(re.compile('^Document(?! Markdown)')).select_option('frd')
+
+
+@section('Templates: test cases in Excel')
+def template_tests(page):
+    go(page, '/testing', 900); page.reload(); page.wait_for_timeout(900)
+    box = page.get_by_label('Test case spreadsheet'); box.get_by_label('Project').select_option('p1'); page.wait_for_timeout(500)
+    check('the organisation format is chosen', 'Harbour tests' in box.get_by_label('Format').locator('option:checked').inner_text())
+    before = len(rows(page, 'testCases'))
+    box.locator('input[type=file]').set_input_files(FIX + 'harbour-tests.xlsx'); dlg = page.get_by_role('dialog'); dlg.get_by_role('button', name='Add 2 test cases').wait_for(); shot(page, 'bring-in-tests', False)
+    dlg.get_by_role('button', name='Add 2 test cases').click(); toast(page, '2 test cases added'); page.wait_for_timeout(500)
+    got = [t for t in rows(page, 'testCases') if t.get('code') == 'HB-7'][0]
+    check('test cases come in with steps, own fields and the linked requirement', len(rows(page, 'testCases')) == before + 2 and got['steps'] == ['Open Payments', 'Enter 6,000', 'Save'] and got['custom']['Test Data'] == 'Supplier 1001' and got['requirementIds'] == ['r1'] and got['status'] == 'passed', got)
+    box.locator('input[type=file]').set_input_files(FIX + 'harbour-tests.xlsx'); dlg.get_by_text('2 already in this project').wait_for()
+    check('the same file is not added twice', dlg.get_by_role('button', name='Nothing to add').is_disabled()); page.keyboard.press('Escape'); page.wait_for_timeout(500)
+    field = page.get_by_label('Preconditions for Clerk enters a payment above the limit'); field.fill('Clerk and manager are signed in'); field.blur(); page.wait_for_timeout(500)
+    page.get_by_label('Requirement', exact=True).select_option('r3'); page.get_by_label('Test level', exact=True).select_option('uat'); page.get_by_role('button', name='Generate', exact=True).click(); page.get_by_text('test cases saved').wait_for(timeout=15000)
+    check('AI fills the team\'s own fields', any((t.get('custom') or {}).get('Preconditions') == 'Preconditions from the AI' for t in rows(page, 'testCases')))
+    out = download(page, box.get_by_role('button', name='Download Excel')); import openpyxl
+    s = openpyxl.load_workbook(out)['Test Cases & Results']; data = [[c.value for c in r] for r in s.iter_rows(min_row=5)]; n = len([t for t in rows(page, 'testCases') if t['projectId'] == 'p1'])
+    row = next(r for r in data if r[0] == 'HB-7')
+    check('Excel keeps the title, colours, sheets and every test case', s['A1'].value == 'Harbour Bank test cases: Payment controls' and s['A4'].fill.fgColor.rgb.endswith('7A1F3D') and s['A5'].fill.fgColor.rgb.endswith('FBF3F5') and len(data) == n, [len(data), n])
+    check('own fields and edits come back out', row[2] == 'Clerk and manager are signed in' and row[7] == 'Pass' and row[8] == 'Hold large payments', row)
+    shot(page, 'testing-sheets')
+
+
+@section('Templates: without AI, copy, stop, delete')
+def template_care(page):
+    go(page, '/templates', 700); page.get_by_role('link', name=re.compile('Harbour BRD')).first.click(); page.wait_for_timeout(700)
+    page.get_by_role('button', name='Make a copy').click(); page.get_by_role('heading', name='Harbour BRD (copy)').wait_for(); page.wait_for_timeout(400)
+    copy = next(t for t in rows(page, 'organizationTemplates') if t['name'] == 'Harbour BRD (copy)')
+    check('a copy has its own file and is a draft', copy['state'] == 'draft' and not copy.get('published') and copy['fileId'] != next(t for t in rows(page, 'organizationTemplates') if t['name'] == 'Harbour BRD')['fileId'])
+    original = download(page, page.get_by_role('button', name='Original'))
+    check('the original file comes back unchanged', open(original, 'rb').read() == open(FIX + 'harbour-brd.docx', 'rb').read())
+    page.locator('label', has_text='Replace file').locator('input').set_input_files(FIX + 'harbour-brd-resaved.docx'); toast(page, 'The new file is in place'); page.wait_for_timeout(700)
+    check('choices survive a new file', page.get_by_label('What fills 4. Business requirements').input_value() == 'requirements' and 'ten years' in next(t for t in rows(page, 'organizationTemplates') if t['id'] == copy['id'])['sections'][4]['guidance'])
+    page.get_by_role('button', name='Publish', exact=True).click(); page.wait_for_timeout(600)
+    here = page.url; go(page, '/templates', 700); page.get_by_role('link', name=re.compile('Harbour BRD Business')).first.click(); page.wait_for_timeout(700)
+    page.get_by_role('button', name='Use by default').click(); toast(page, 'used by default'); page.wait_for_timeout(300)
+    check('the default can be switched between two at the same level', page.get_by_role('button', name='Use by default').count() == 0)
+    page.goto(here); page.wait_for_timeout(900)
+    page.get_by_role('button', name='Stop using it').click(); page.get_by_role('dialog').get_by_role('button', name='Stop using it').click(); page.wait_for_timeout(700)
+    check('it can be taken out of use', page.get_by_text('In use').count() == 0)
+    page.get_by_role('button', name='Delete', exact=True).click(); page.get_by_role('dialog').get_by_role('button', name='Delete').click(); toast(page, 'Template deleted'); page.wait_for_timeout(500)
+    files = {f['templateId'] for f in rows(page, 'templateFiles')}
+    check('deleting removes its files too', copy['id'] not in files)
+    go(page, '/templates?tab=teams', 700); page.get_by_role('button', name='Delete Payments').click(); page.get_by_role('dialog').get_by_role('button', name='Delete').click(); page.get_by_role('alert').wait_for()
+    check('a team with templates is not deleted', 'still has a template' in page.get_by_role('alert').inner_text() and len(rows(page, 'teams')) == 1)
 
 
 @section('Time saved')
@@ -381,7 +535,8 @@ def data(page):
 
 @section('Look: dark, phone, reduced motion, keyboard')
 def look(page, browser_ctx):
-    routes = {'dash': '/', 'alerts': '/alerts', 'assistant': '/assistant', 'defects': '/testing?tab=defects', 'release': '/testing?tab=release', 'time': '/time', 'github': '/connections', 'tools': '/connections?tab=tools', 'team': '/team', 'settings': '/settings', 'backlog': '/projects/p1?tab=requirements'}
+    routes = {'dash': '/', 'alerts': '/alerts', 'assistant': '/assistant', 'defects': '/testing?tab=defects', 'release': '/testing?tab=release', 'time': '/time', 'github': '/connections', 'tools': '/connections?tab=tools', 'team': '/team', 'settings': '/settings', 'backlog': '/projects/p1?tab=requirements', 'templates': '/templates', 'rules': '/templates?tab=rules', 'studio': '/studio', 'tests': '/testing'}
+    for t in rows(page, 'organizationTemplates')[:3]: routes[f"template-{t['kind']}"] = f"/templates/{t['id']}"
     page.get_by_role('button', name='Switch to dark theme').click()
     for n, r in routes.items(): go(page, r, 1100); shot(page, f'dark-{n}')
     page.set_viewport_size({'width': 390, 'height': 844})
@@ -405,7 +560,10 @@ with sync_playwright() as pw:
     page.set_default_timeout(12000)
     upgrade(page)
     page.evaluate("()=>{localStorage.setItem('eih.ai.provider','openai');localStorage.setItem('eih.ai.baseUrl.openai','http://localhost:8899/v1')}"); page.reload()
-    for part in [pages, alerts, assistant, assistant_more, assistant_vision, testing, project, studio, time_saved, usage, github, tools, data]:
+    parts = [pages, alerts, assistant, assistant_more, assistant_vision, testing, project, studio, templates, template_docs, template_tests, template_care, time_saved, usage, github, tools, data]
+    # E2E_ONLY=templates,template_docs runs just those, after the sample data is loaded.
+    only = os.environ.get('E2E_ONLY', '').split(',')
+    for part in [p for p in parts if only == [''] or p.key in only]:
         part(page)
     look(page, ctx)
     ctx.close()

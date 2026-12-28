@@ -12,4 +12,6 @@ python3 e2e/team.py                 # four people sharing a workspace
 python3 e2e/audit.py path/to/axe.min.js   # accessibility and smoothness, light and dark
 ```
 
+`E2E_ONLY=templates,template_docs python3 e2e/run.py` runs just those parts. `fixtures/` holds the invented company files the template tests use; `fixtures/make.py` makes them, and the `-resaved` ones are the same files saved again by LibreOffice.
+
 Screenshots go to `/tmp/e2e-out`.

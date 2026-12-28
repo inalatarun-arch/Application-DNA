@@ -9,9 +9,10 @@ export interface GeneratedCase {
   priority: 'low' | 'medium' | 'high';
   caseType: 'positive' | 'negative' | 'boundary';
   coversCriteria: number[];
+  custom?: Record<string, string>;
 }
 
-export function normalizeCases(raw: unknown, criteriaCount: number, existingScenarios: string[]): GeneratedCase[] {
+export function normalizeCases(raw: unknown, criteriaCount: number, existingScenarios: string[], ownFields: string[] = []): GeneratedCase[] {
   const list = Array.isArray((raw as { testCases?: unknown })?.testCases) ? ((raw as { testCases: unknown[] }).testCases) : [];
   const seen = new Set(existingScenarios.map((s) => s.trim().toLowerCase()));
   const out: GeneratedCase[] = [];
@@ -25,11 +26,18 @@ export function normalizeCases(raw: unknown, criteriaCount: number, existingScen
     seen.add(scenario.toLowerCase());
     const p = str(x.priority).toLowerCase();
     const t = str(x.type).toLowerCase();
+    const custom: Record<string, string> = {};
+    for (const e of Array.isArray(x.extra) ? x.extra : []) {
+      const { name, value } = (e ?? {}) as { name?: unknown; value?: unknown };
+      const field = ownFields.find((f) => f.toLowerCase() === str(name).toLowerCase());
+      if (field && str(value)) custom[field] = clip(str(value), 2000);
+    }
     out.push({
       scenario: clip(scenario, 240), steps, expectedResult,
       priority: p === 'high' || p === 'low' ? p : 'medium',
       caseType: t === 'negative' || t === 'boundary' ? t : 'positive',
       coversCriteria: (Array.isArray(x.coversCriteria) ? x.coversCriteria : []).filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= criteriaCount),
+      ...(Object.keys(custom).length ? { custom } : {}),
     });
   }
   return out;

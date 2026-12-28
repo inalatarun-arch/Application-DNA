@@ -17,6 +17,7 @@ const CASE_SCHEMA = {
         properties: {
           scenario: { type: 'STRING' }, steps: { type: 'ARRAY', items: { type: 'STRING' } }, expectedResult: { type: 'STRING' },
           priority: { type: 'STRING' }, type: { type: 'STRING' }, coversCriteria: { type: 'ARRAY', items: { type: 'INTEGER' } },
+          extra: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, value: { type: 'STRING' } }, required: ['name', 'value'] } },
         },
         required: ['scenario', 'steps', 'expectedResult'],
       },
@@ -30,6 +31,8 @@ export type { GeneratedCase };
 
 export async function generateTestCases(
   req: Requirement, story: Requirement | undefined, level: TestLevel, existing: TestCase[], signal?: AbortSignal,
+  /** Columns of the team's own test case format, for example Preconditions. */
+  ownFields: string[] = [],
 ): Promise<{ cases: GeneratedCase[]; model: string; tokens?: { prompt?: number; output?: number } }> {
   const prompt = [
     `LEVEL: ${TEST_LEVEL[level] ?? level.toUpperCase()}`,
@@ -38,12 +41,13 @@ export async function generateTestCases(
     `USER STORY: ${story ? `${story.title}${story.description ? `: ${clip(story.description, 300)}` : ''}` : req.kind === 'user-story' ? req.title : 'not linked'}`,
     `ACCEPTANCE CRITERIA\n${req.acceptanceCriteria.map((a, i) => `${i + 1}. ${a}`).join('\n') || '(none; cover the description and say so in the first scenario)'}`,
     `EXISTING TESTS\n${existing.map((t) => `- ${clip(t.scenario, 120)}`).join('\n') || '(none)'}`,
+    ...(ownFields.length ? [`EXTRA FIELDS (fill each one in extra[] as {name, value}; leave the value empty when the facts do not say)\n${ownFields.map((f) => `- ${f}`).join('\n')}`] : []),
   ].join('\n\n');
   const result = await generateJson<unknown>(prompt, {
     feature: 'testcases', system: TEST_SYSTEM, responseSchema: CASE_SCHEMA as unknown as Record<string, unknown>, temperature: 0.3, maxOutputTokens: 8192, signal,
   });
   return {
-    cases: normalizeCases(result.data, req.acceptanceCriteria.length, existing.map((t) => t.scenario)),
+    cases: normalizeCases(result.data, req.acceptanceCriteria.length, existing.map((t) => t.scenario), ownFields),
     model: result.model,
     tokens: { prompt: result.usage?.promptTokens, output: result.usage?.outputTokens },
   };

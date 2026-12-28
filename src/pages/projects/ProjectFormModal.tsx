@@ -19,6 +19,7 @@ export default function ProjectFormModal({ open, onClose, onCreated }: Props) {
   const [busy, setBusy] = useState(false);
   const applications = useLiveQuery(() => db.applications.toArray(), []);
   const modules = useLiveQuery(() => db.modules.toArray(), []);
+  const teams = useLiveQuery(() => db.teams.orderBy('name').toArray(), [], []);
 
   useEffect(() => {
     if (open) {
@@ -95,6 +96,15 @@ export default function ProjectFormModal({ open, onClose, onCreated }: Props) {
           <label htmlFor={id('date')} className="field-label">Target date</label>
           <input id={id('date')} type="date" className="input" value={form.targetDate} onChange={(e) => set('targetDate', e.target.value)} />
         </div>
+        {teams.length > 0 && (
+          <div>
+            <label htmlFor={id('team')} className="field-label">Team</label>
+            <select id={id('team')} className="input" value={form.teamId} onChange={(e) => set('teamId', e.target.value)}>
+              <option value="">No team</option>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+        )}
         <div className="md:col-span-2">
           <span className="field-label">Impacted applications and modules</span>
           <ScopePicker

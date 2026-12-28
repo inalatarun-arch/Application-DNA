@@ -53,11 +53,14 @@ const bullets = (label: string, xs: string[] | undefined, n = 10, each = 140) =>
   return items.length ? `${label}: ${items.slice(0, n).join('; ')}${items.length > n ? ` (+${items.length - n} more)` : ''}` : '';
 };
 
+/** Oldest first, so adding a requirement never renumbers the earlier ones. */
+export const byAge = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+
 /** Trace codes: stable within one run, listed in the prompt so the model can cite them. */
 export function traceCodes(requirements: Requirement[], stories: DeliveryStory[]) {
-  const usable = requirements.filter((r) => r.status !== 'rejected');
+  const usable = requirements.filter((r) => r.status !== 'rejected').sort(byAge);
   const reqCode = new Map(usable.map((r, i) => [r.id, `REQ-${String(i + 1).padStart(3, '0')}`]));
-  const storyCode = new Map(stories.map((s, i) => [s.id, `US-${String(i + 1).padStart(3, '0')}`]));
+  const storyCode = new Map([...stories].sort(byAge).map((s, i) => [s.id, `US-${String(i + 1).padStart(3, '0')}`]));
   return { usable, reqCode, storyCode };
 }
 
@@ -83,7 +86,7 @@ export function storiesText(stories: DeliveryStory[], storyCode: Map<string, str
 }
 
 export function reqLines(requirements: Requirement[], reqCode: Map<string, string>, max = 60): string {
-  const usable = requirements.filter((r) => r.status !== 'rejected');
+  const usable = requirements.filter((r) => r.status !== 'rejected').sort(byAge);
   const shown = usable.slice(0, max);
   const lines = shown.map((r) => `${reqCode.get(r.id)} [${r.kind}${r.status === 'draft' ? ', draft' : ''}] ${clip(r.title, 140)}: ${clip(r.description, 220)}${r.acceptanceCriteria.length ? ` AC: ${r.acceptanceCriteria.slice(0, 3).map((a) => clip(a, 80)).join('; ')}` : ''}`);
   return (lines.join('\n') || '(none)') + capNote(shown.length, usable.length);
@@ -105,7 +108,7 @@ function screenEvidence(s: Screen | undefined): string {
   ].filter(Boolean).join('\n');
 }
 
-function functionalityEvidenceBlock(f: Functionality, source: GraphSource, reqCode: Map<string, string>, requirements: Requirement[]): string {
+export function functionalityEvidenceBlock(f: Functionality, source: GraphSource, reqCode: Map<string, string>, requirements: Requirement[]): string {
   const screen = f.screenId ? source.screens.find((s) => s.id === f.screenId) : undefined;
   const comps = source.components.filter((c) => (c.functionalityIds ?? []).includes(f.id)).slice(0, 10);
   const linked = requirements.filter((r) => r.status !== 'rejected' && (r.functionalityIds ?? []).includes(f.id)).map((r) => reqCode.get(r.id)).filter(Boolean);

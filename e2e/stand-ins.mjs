@@ -38,7 +38,8 @@ const serve = (port, handle) => createServer((req, res) => {
 const idOf = (text, type) => new RegExp(`\\[${type}\\] id=(\\S+)`).exec(text)?.[1] ?? '';
 function aiReply(system, text) {
   if (/assessing how a project changes/.test(system)) return { summary: 'Adds an approval step to supplier creation.', functional: [{ area: 'Supplier', description: 'New approval step', severity: 'high' }], technical: [{ component: 'SUPPLIERS', description: 'New status column', severity: 'medium' }], risks: [{ risk: 'Approvals may be slow', mitigation: 'Send reminders', severity: 'low' }], gaps: ['Who approves on holidays?'] };
-  if (/QA lead writing/.test(system)) return { testCases: [{ scenario: 'Payment above the limit goes to a manager', steps: ['Create a payment of 6,000', 'Submit it'], expectedResult: 'The payment waits for approval', priority: 'high', type: 'positive', coversCriteria: [1] }, { scenario: 'Payment below the limit is not held', steps: ['Create a payment of 100', 'Submit it'], expectedResult: 'The payment is sent', priority: 'medium', type: 'negative', coversCriteria: [1] }] };
+  const own = [...(/EXTRA FIELDS[^\n]*\n([\s\S]*)$/.exec(text)?.[1].matchAll(/^- (.+)$/gm) ?? [])].map((m) => ({ name: m[1], value: `${m[1]} from the AI` }));
+  if (/QA lead writing/.test(system)) return { testCases: [{ scenario: 'Payment above the limit goes to a manager', steps: ['Create a payment of 6,000', 'Submit it'], expectedResult: 'The payment waits for approval', priority: 'high', type: 'positive', coversCriteria: [1], extra: own }, { scenario: 'Payment below the limit is not held', steps: ['Create a payment of 100', 'Submit it'], expectedResult: 'The payment is sent', priority: 'medium', type: 'negative', coversCriteria: [1] }] };
   const rule = (word) => Number(new RegExp(`^(\\d+)\\. .*${word}`, 'm').exec(text)?.[1]);
   if (/compare business rules/.test(system)) return { conflicts: [{ a: rule('5000'), b: rule('shows who approved'), reason: 'They name different approvers for the same payment' }, { a: 1, b: 99, reason: 'invented' }] };
   if (/defect analyst/.test(system)) return { rootCauses: [`Limit check runs after saving (confidence: medium; evidence: ${/EARLIER DEFECTS LIKE THIS\n- /.test(text) ? 'an earlier defect like this' : 'the description'})`], impactedModules: ['Payments'], recommendations: ['Move the check before the save'] };
@@ -79,7 +80,7 @@ serve(8899, ({ body }) => {
   return [200, { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 300 } }];
 });
 /** Writes each requested section back with a line of text, the way a model fills the template. */
-const documentPart = (text) => (text.match(/^#{1,4} .+$/gm) ?? ['# Document']).map((h) => `${h}\n\nThe system shall hold payments above 5,000 (REQ-001).`).join('\n\n') + '\n\n```mermaid\nflowchart TD\n  a[Enter payment] --> b{Above 5,000?}\n  b -->|Yes| c[Manager approves]\n```\n';
+const documentPart = (text) => /\[\[S\d+\]\]/.test(text) ? text.match(/^\[\[S\d+\]\] .+$/gm).map((l) => { const [, mark, title] = /^(\[\[S\d+\]\]) (.+)$/.exec(l); return `${mark}\nWritten by AI for ${title} (REQ-001).`; }).join('\n\n') : (text.match(/^#{1,4} .+$/gm) ?? ['# Document']).map((h) => `${h}\n\nThe system shall hold payments above 5,000 (REQ-001).`).join('\n\n') + '\n\n```mermaid\nflowchart TD\n  a[Enter payment] --> b{Above 5,000?}\n  b -->|Yes| c[Manager approves]\n```\n';
 
 /* ------------------------------------------------------------------ company tools */
 const adf = (t) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });

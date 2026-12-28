@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Bug, CheckCircle2, ClipboardList, Loader2, Plus, Rocket, Sparkles, X } from 'lucide-react';
 import ReleaseTab from './testing/ReleaseTab';
+import TestSheets from './testing/TestSheets';
+import { resolveFor } from '@/db/templates';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusBadge from '@/components/ui/StatusBadge';
 import EmptyState from '@/components/ui/EmptyState';
@@ -49,6 +51,12 @@ export default function TestingPage() {
     for (const r of runs) for (const x of r.results) if (!out.has(x.testCaseId)) out.set(x.testCaseId, { status: x.status, at: r.ranAt, name: r.name });
     return out;
   }, [runs]);
+  /** Fields of each team's own test case format, by project. */
+  const ownFields = useLiveQuery(async () => {
+    const out = new Map<string, string[]>();
+    for (const p of await db.projects.toArray()) out.set(p.id, (await resolveFor('testcases', p)).auto?.use.columns.filter((c) => c.field === 'custom').map((c) => c.title) ?? []);
+    return out;
+  }, []);
   const [selectedRequirement, setSelectedRequirement] = useState('');
   const [level, setLevel] = useState<TestLevel>('sit');
   const apiKey = useApiKey();
@@ -90,9 +98,9 @@ export default function TestingPage() {
     setMessage('');
     try {
       const story = req.kind === 'user-story' ? undefined : reqs.find((s) => s.id === req.parentId && s.kind === 'user-story');
-      const result = await generateTestCases(req, story, level, allTests.filter((t) => t.requirementIds?.includes(req.id) && t.level === level));
+      const result = await generateTestCases(req, story, level, allTests.filter((t) => t.requirementIds?.includes(req.id) && t.level === level), undefined, ownFields?.get(req.projectId));
       for (const item of result.cases) {
-        await db.testCases.add({ id: newId(), createdAt: nowIso(), updatedAt: nowIso(), projectId: req.projectId, requirementIds: [req.id], level, scenario: item.scenario, steps: item.steps, expectedResult: item.expectedResult, status: 'not-run', priority: item.priority, caseType: item.caseType, coversCriteria: item.coversCriteria });
+        await db.testCases.add({ id: newId(), createdAt: nowIso(), updatedAt: nowIso(), projectId: req.projectId, requirementIds: [req.id], level, scenario: item.scenario, steps: item.steps, expectedResult: item.expectedResult, status: 'not-run', priority: item.priority, caseType: item.caseType, coversCriteria: item.coversCriteria, ...(item.custom ? { custom: item.custom } : {}) });
       }
       setMessage(
         result.cases.length
@@ -168,6 +176,8 @@ export default function TestingPage() {
                 {message && <p role="status" className="mt-4 rounded border border-outline-variant bg-surface-low p-3 text-body-md">{message}</p>}
               </section>
 
+              <TestSheets projects={projects ?? []} />
+
               <section className="card overflow-hidden p-0" aria-label="Test suite">
                 <div className="border-b border-outline-variant px-4 py-3"><h2 className="text-body-lg font-semibold">Test suite</h2></div>
                 {allTests.length === 0 ? (
@@ -188,8 +198,9 @@ export default function TestingPage() {
                         {allTests.map((t) => (
                           <tr key={t.id} data-row>
                             <td className={TD}>
-                              <div className="font-medium">{t.scenario}</div>
+                              <div className="font-medium">{t.code && <span className="mr-1.5 text-on-surface-variant">{t.code}</span>}{t.scenario}</div>
                               <ol className="mt-2 list-decimal space-y-1 pl-5 text-label-md font-normal text-on-surface-variant">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                              <OwnFields test={t} fields={ownFields?.get(t.projectId) ?? []} onSave={(custom) => void updateTest(t, { custom })} />
                             </td>
                             <td className={TD}>
                               <StatusBadge status={t.level} label={t.level.toUpperCase()} />
@@ -322,6 +333,21 @@ export default function TestingPage() {
           )}
         </div>
       </TabPanel>
+    </div>
+  );
+}
+
+/** The team's own columns, saved when the person leaves the field. */
+function OwnFields({ test, fields, onSave }: { test: TestCase; fields: string[]; onSave: (custom: Record<string, string>) => void }) {
+  const names = [...new Set([...fields, ...Object.keys(test.custom ?? {})])];
+  if (!names.length) return null;
+  return (
+    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      {names.map((f) => (
+        <label key={f} className="text-label-md font-normal text-on-surface-variant">{f}
+          <input key={test.custom?.[f] ?? ''} className="input mt-0.5 py-1" aria-label={`${f} for ${test.scenario}`} defaultValue={test.custom?.[f] ?? ''} onBlur={(e) => { if (e.target.value !== (test.custom?.[f] ?? '')) onSave({ ...test.custom, [f]: e.target.value }); }} />
+        </label>
+      ))}
     </div>
   );
 }

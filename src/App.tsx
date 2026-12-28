@@ -23,6 +23,8 @@ const AssistantPage = React.lazy(() => import('@/pages/AssistantPage'));
 const InsightsPage = React.lazy(() => import('@/pages/InsightsPage'));
 const HistoryPage = React.lazy(() => import('@/pages/HistoryPage'));
 const StudioPage = React.lazy(() => import('@/pages/studio/StudioPage'));
+const TemplatesPage = React.lazy(() => import('@/pages/templates/TemplatesPage'));
+const TemplateEditorPage = React.lazy(() => import('@/pages/templates/TemplateEditorPage'));
 const ConnectionsPage = React.lazy(() => import('@/pages/connections/ConnectionsPage'));
 const TeamPage = React.lazy(() => import('@/pages/team/TeamPage'));
 const TimeSavedPage = React.lazy(() => import('@/pages/TimeSavedPage'));
@@ -53,6 +55,8 @@ export default function App() {
           <Route path=":projectId" element={<ProjectWorkspace />} />
         </Route>
         <Route path="studio" element={<StudioPage />} />
+        <Route path="templates" element={<TemplatesPage />} />
+        <Route path="templates/:templateId" element={<TemplateEditorPage />} />
         <Route path="testing" element={<TestingPage />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="alerts" element={<InsightsPage />} />

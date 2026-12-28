@@ -8,6 +8,11 @@ import { applyPatches, revisionContext, type Patch } from '@/lib/docRevise';
 import { FRD_REVISE_SYSTEM, TDD_SYSTEM } from '@/prompts';
 import { generateFdd as runFdd, pickFunctionalities, reqLines, storiesText, traceCodes, type DocRun, type FddInput } from '@/lib/fddPipeline';
 
+import type { DeliveryDocumentType, TemplateUse } from '@/db/types';
+import { generateFromTemplate } from '@/lib/templates/pipeline';
+import type { Facts } from '@/lib/templates/data';
+import { KIND_LONG } from '@/lib/templates/model';
+
 export { MAX_FDD_FUNCTIONALITIES, traceCodes } from '@/lib/fddPipeline';
 export type { DocRun, FddInput } from '@/lib/fddPipeline';
 
@@ -39,6 +44,26 @@ export function condenseFdd(md: string, max = 9000): string {
   }
   const text = out.join('\n');
   return text.length > max ? `${text.slice(0, max)}\n(cut)` : text;
+}
+
+/** Writes a document from any template. Without an AI key it still fills everything that comes from records. */
+export async function generateWithTemplate(o: { template: TemplateUse; kind: DeliveryDocumentType; input: FddInput; more: Pick<Facts, 'team' | 'tests' | 'defects' | 'meetings'>; fdd: string; ai: boolean }, onProgress?: Progress, signal?: AbortSignal): Promise<DocRun> {
+  const { project, requirements, stories, source, futureFlow, level } = o.input;
+  const { usable } = traceCodes(requirements, stories);
+  const fns = pickFunctionalities(project, usable, source);
+  const near = fns.slice(0, 60);
+  const components = source.components.filter((c) => (c.functionalityIds ?? []).some((id) => fns.some((f) => f.id === id)));
+  const digest = buildRepoDigest({ modules: source.modules.filter((m) => near.some((f) => f.moduleId === m.id)), screens: source.screens.filter((s) => near.some((f) => f.screenId === s.id)), functionalities: near, components, requirements: usable }, level);
+  const background = `${digest.text.split('\n# REQUIREMENTS')[0]}${o.kind === 'tdd' && o.fdd.trim() ? `\n\nFUNCTIONAL DESIGN (condensed)\n${condenseFdd(o.fdd)}` : ''}`;
+  return generateFromTemplate({
+    template: o.template, kindName: KIND_LONG[o.kind], source, background,
+    facts: { project, requirements, stories, functionalities: fns, components, applications: source.applications.filter((a) => project.applicationIds.includes(a.id)), flow: futureFlow, ...o.more },
+  }, o.ai ? {
+    generate: async (prompt, system, sig) => {
+      const r = await generateTextLong(prompt, { feature: o.kind === 'tdd' ? 'tdd' : 'frd', system, temperature: 0.2, maxOutputTokens: 16384, signal: sig }, 3);
+      return { text: r.text, model: r.model, usage: r.usage };
+    },
+  } : {}, onProgress, signal);
 }
 
 export async function generateTdd(input: FddInput, fddMarkdown: string, templateHeadings: string, signal?: AbortSignal): Promise<DocRun> {

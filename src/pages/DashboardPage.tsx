@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Bug, CheckCircle2, ClipboardCheck, FileCode2, FileQuestion, Link2Off, Scale, UserX, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Bug, CheckCircle2, ClipboardCheck, FileCode2, FileQuestion, LayoutTemplate, Link2Off, Scale, UserX, X, type LucideIcon } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/db';
 import PageHeader from '@/components/ui/PageHeader';
@@ -11,6 +11,8 @@ import { useWorkspace } from '@/db/settings';
 import { CountUp, gsap, useGSAP, useReveal } from '@/lib/motion';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { getRules, myRole } from '@/db/templates';
+import { canPublish, usable } from '@/lib/templates/model';
 import { loadInsights } from '@/services/insightSource';
 import { plural } from '@/lib/plural';
 
@@ -78,6 +80,11 @@ export default function DashboardPage() {
   const openDefects = data?.defects.filter((d) => d.status === 'open' || d.status === 'in-progress').length ?? 0;
 
   const insights = useLiveQuery(loadInsights, []);
+  /** Only those this person can decide on. */
+  const templates = useLiveQuery(async () => {
+    const rules = await getRules();
+    return usable(await db.organizationTemplates.toArray()).filter((t) => t.state === 'pending' && canPublish(myRole(), t.scope, rules)).length;
+  }, [], 0);
   const attention: Attention[] = (() => {
     if (!data) return [];
     const flagged = (id: string) => insights?.find((i) => i.id === id)?.items.length ?? 0;
@@ -87,6 +94,7 @@ export default function DashboardPage() {
       { key: 'conflicts', icon: Scale, count: flagged('conflicting-rules'), text: 'pairs of rules disagree', one: 'pair of rules disagrees', to: '/alerts', tone: 'error' },
       { key: 'code', icon: FileCode2, count: flagged('code-changed'), text: 'components changed in code since they were documented', one: 'component changed in code since it was documented', to: '/alerts', tone: 'warn' },
       { key: 'review', icon: ClipboardCheck, count: data.requirements.filter((r) => r.status === 'in-review').length, text: 'requirements are waiting for approval', one: 'requirement is waiting for approval', to: '/projects', tone: 'warn' },
+      { key: 'templates', icon: LayoutTemplate, count: templates, text: 'templates are waiting for approval', one: 'template is waiting for approval', to: '/templates', tone: 'warn' },
       { key: 'unmapped', icon: Link2Off, count: data.requirements.filter((r) => r.functionalityIds.length === 0).length, text: 'requirements are not mapped to a functionality', one: 'requirement is not mapped to a functionality', to: '/projects', tone: 'warn' },
       { key: 'untested', icon: FileQuestion, count: data.requirements.filter((r) => r.status === 'approved' && !covered.has(r.id)).length, text: 'approved requirements have no test case', one: 'approved requirement has no test case', to: '/testing', tone: 'warn' },
       { key: 'owners', icon: UserX, count: data.apps.filter((a) => !a.businessOwner.trim()).length, text: 'applications have no business owner', one: 'application has no business owner', to: '/applications', tone: 'warn' },

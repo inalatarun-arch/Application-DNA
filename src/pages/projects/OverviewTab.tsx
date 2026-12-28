@@ -27,6 +27,7 @@ const NOTE_KINDS: Array<{ id: ProjectNote['kind']; label: string }> = [
 export default function OverviewTab({ project, update }: Props) {
   const applications = useLiveQuery(() => db.applications.toArray(), []);
   const modules = useLiveQuery(() => db.modules.toArray(), []);
+  const teams = useLiveQuery(() => db.teams.orderBy('name').toArray(), [], []);
   const source = useGraphSource();
   const [noteKind, setNoteKind] = useState<ProjectNote['kind']>('assumption');
   const [noteText, setNoteText] = useState('');
@@ -68,6 +69,16 @@ export default function OverviewTab({ project, update }: Props) {
             <label htmlFor="p-date" className="field-label">Target date</label>
             <input id="p-date" type="date" className="input" value={project.targetDate ?? ''} onChange={(e) => update({ targetDate: e.target.value })} />
           </div>
+          {teams.length > 0 && (
+            <div>
+              <label htmlFor="p-team" className="field-label">Team</label>
+              <select id="p-team" className="input" value={project.teamId ?? ''} onChange={(e) => update({ teamId: e.target.value })}>
+                <option value="">No team</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <p className="field-hint">Documents use this team&apos;s templates.</p>
+            </div>
+          )}
         </div>
       </Section>
 

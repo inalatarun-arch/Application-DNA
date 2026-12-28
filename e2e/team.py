@@ -128,6 +128,41 @@ def roles(b):
     check('the server keeps one admin', a.get_by_role('alert').count() >= 1 and a.get_by_label('Role of admin@x.com').input_value() == 'admin', a.locator('main').inner_text()[:300])
 
 
+@section('Templates: who may publish, and files that reach the team')
+def templates(b):
+    a, e, v = people['admin'], people['ed'], people['view']
+    go(a, '/templates?tab=teams', 700); a.get_by_label('New team').fill('Payments'); a.get_by_role('button', name='Add team').click(); a.wait_for_timeout(500); sync(a); sync(e)
+    go(e, '/templates?tab=teams', 700); check('only an admin manages teams', e.get_by_label('New team').count() == 0 and e.get_by_text('Only an admin can add').count() == 1 and len(rows(e, 'teams')) == 1)
+    go(e, '/templates?tab=rules', 600); check('only an admin changes the rules', e.get_by_label('Templates for one team').is_disabled())
+
+    def add(page, name, scope, place=''):
+        go(page, '/templates', 700); page.get_by_role('button', name='Upload a template').click(); dlg = page.get_by_role('dialog'); dlg.locator('input[type=file]').set_input_files(os.path.join(REPO, 'e2e/fixtures/harbour-brd.docx')); dlg.get_by_text(re.compile('^Found')).wait_for()
+        dlg.get_by_label('Name', exact=True).fill(name); dlg.get_by_label('Used by').select_option(scope)
+        if place: dlg.get_by_label('Application').select_option(label=place)
+        dlg.get_by_role('button', name='Continue').click(); page.get_by_role('heading', name=name).wait_for(); page.wait_for_timeout(500)
+    tpl = lambda page, name: next((t for t in rows(page, 'organizationTemplates') if t['name'] == name), None)
+
+    add(e, 'Bank BRD', 'organisation'); e.get_by_role('button', name='Send for approval').click(); toast(e, 'Sent for approval'); sync(e); sync(a)
+    check('an editor sends an organisation template for approval', tpl(a, 'Bank BRD')['state'] == 'pending' and not tpl(a, 'Bank BRD').get('published'))
+    go(a, '/', 1200); check('the admin sees it on the dashboard', a.get_by_text('template is waiting for approval').count() == 1); go(e, '/', 1000); check('the editor is not asked to decide', e.get_by_text('waiting for approval').filter(has_text='template').count() == 0)
+    a.get_by_text('template is waiting for approval').click(); a.get_by_role('link', name=re.compile('Bank BRD')).first.click(); a.wait_for_timeout(600); shot(a, 'team-template')
+    a.get_by_role('button', name='Send back').click(); a.get_by_label('What needs to change?').fill('Add a glossary'); a.get_by_role('dialog').get_by_role('button', name='Send back').click(); a.wait_for_timeout(500); sync(a); sync(e)
+    id = tpl(e, 'Bank BRD')['id']; go(e, f'/templates/{id}', 800); check('the editor reads why it came back', e.get_by_text('Sent back: Add a glossary').count() == 1)
+    e.get_by_role('button', name='Add section').click(); e.get_by_label('Heading', exact=True).fill('Glossary'); e.get_by_text('All changes saved').wait_for(); e.get_by_role('button', name='Send for approval').click(); toast(e, 'Sent for approval'); sync(e); sync(a)
+    go(a, f'/templates/{id}', 800); a.get_by_role('button', name='Approve and publish').click(); toast(a, 'Published'); sync(a); sync(v)
+    p = tpl(v, 'Bank BRD'); check('everyone gets the published template and its file', p['published']['version'] == 1 and p['published']['by'] == 'admin@x.com' and any(f['id'] == p['fileId'] for f in rows(v, 'templateFiles')))
+    go(v, f'/templates/{id}', 800); check('a viewer can look but not change', v.get_by_label('Name', exact=True).is_disabled() and v.get_by_role('button', name='Add section').count() == 0 and v.get_by_role('button', name=re.compile('Publish|approval')).count() == 0)
+
+    # Someone who skips the screens and edits their own browser's data is still stopped by the server.
+    sync(e); t = tpl(e, 'Bank BRD'); t['published']['version'] = 9; put(e, 'organizationTemplates', [t]); put(e, 'outbox', [{'key': f'organizationTemplates|{id}', 'table': 'organizationTemplates', 'recordId': id, 'at': '2026-12-28T00:00:00Z'}]); sync(e); sync(a)
+    check('the server refuses a publish the rules do not allow', tpl(a, 'Bank BRD')['published']['version'] == 1 and tpl(e, 'Bank BRD')['published']['version'] == 1, tpl(e, 'Bank BRD')['published']['version'])
+    app = rows(e, 'applications')[0]['name']; add(e, 'App BRD', 'application', app); e.get_by_role('button', name='Publish', exact=True).click(); toast(e, 'Published'); sync(e); sync(a)
+    check('an editor publishes for one application straight away', tpl(a, 'App BRD')['published']['by'] == 'ed@x.com')
+    go(a, '/templates?tab=rules', 600); a.get_by_label('Templates for one application').select_option('admin'); a.wait_for_timeout(500); sync(a); sync(e)
+    go(e, f"/templates/{tpl(e, 'App BRD')['id']}", 800); e.get_by_label('Name', exact=True).fill('App BRD 2'); e.wait_for_timeout(900)
+    check('a stricter rule applies to editors at once', e.get_by_role('button', name='Send for approval').count() == 1 and e.get_by_role('button', name='Stop using it').count() == 0)
+
+
 @section('Shared AI and tools with each person\'s own sign-in')
 def gateway(b):
     a, e, v = people['admin'], people['ed'], people['view']
@@ -169,7 +204,7 @@ def sessions(b):
 with sync_playwright() as pw:
     stand_ins(); serve('dist')
     b = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--no-proxy-server'])
-    for part in [start, joining, together, roles, gateway, sessions]:
+    for part in [start, joining, together, templates, roles, gateway, sessions]:
         part(b)
     b.close()
     finish()

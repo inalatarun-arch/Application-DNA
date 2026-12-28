@@ -91,6 +91,43 @@ test('only approvers and admins decide', { skip }, async () => {
   assert.equal(row.data.signedInAs, 'app@x.com');
 });
 
+test('templates: anyone drafts, and publishing follows the rule for each level', { skip }, async () => {
+  const t = (id, scope, published, extra = {}) => ({ id, name: `T ${id}`, kind: 'brd', scope, scopeId: scope === 'organisation' ? '' : 'x', ...(published ? { published: { version: published, fileId: 'f1' } } : {}), ...extra });
+  const send = async (who, id, base, data) => (await push(who, { tbl: 'organizationTemplates', id, base, ...(data ? { data } : { deleted: true }) }))[0];
+  const draft = await send('ed', 't1', 0, t('t1', 'organisation'));
+  assert.equal(draft.ok, true);
+  for (const who of ['ed', 'app']) assert.match((await send(who, 't1', draft.rev, t('t1', 'organisation', 1))).reason, /cannot publish/);
+  const live = await send('admin', 't1', draft.rev, t('t1', 'organisation', 1));
+  assert.equal(live.ok, true);
+  // The draft beside a published version stays open to editors; the published part, its level and its deletion do not.
+  const edited = await send('ed', 't1', live.rev, t('t1', 'organisation', 1, { name: 'Better' }));
+  assert.equal(edited.ok, true);
+  for (const data of [t('t1', 'organisation', 2), t('t1', 'organisation'), t('t1', 'application', 1), t('t1', 'organisation', 1, { kind: 'frd' }), null]) assert.equal((await send('ed', 't1', edited.rev, data)).denied, true);
+  assert.equal((await send('ed', 't2', 0, t('t2', 'application', 1))).ok, true);
+  assert.equal((await send('ed', 't3', 0, t('t3', 'team', 1))).denied, true);
+  assert.equal((await send('app', 't3', 0, t('t3', 'team', 1))).ok, true);
+  // Moving a published application template up needs the higher level's role.
+  const own = (await call('ed', 'sync_pull', org, 0)).rows.find((r) => r.id === 't2');
+  assert.equal((await send('ed', 't2', own.rev, t('t2', 'organisation', 1))).denied, true);
+
+  const rules = (application) => ({ tbl: 'workspaceRules', id: 'templates', base: 0, data: { id: 'templates', organisation: 'editor', team: 'editor', application } });
+  assert.match((await push('app', rules('admin')))[0].reason, /Only an admin/);
+  assert.equal((await push('admin', rules('admin')))[0].ok, true);
+  assert.equal((await send('ed', 't4', 0, t('t4', 'application', 1))).denied, true);
+  assert.equal((await send('ed', 't5', 0, t('t5', 'organisation', 1))).ok, true);
+});
+
+test('teams belong to admins and template files never change', { skip }, async () => {
+  assert.match((await push('app', { tbl: 'teams', id: 'tm', data: { id: 'tm', name: 'Payments' } }))[0].reason, /Only an admin/);
+  assert.equal((await push('admin', { tbl: 'teams', id: 'tm', data: { id: 'tm', name: 'Payments' } }))[0].ok, true);
+  const [f] = await push('ed', { tbl: 'templateFiles', id: 'f1', data: { id: 'f1', data: 'AAAA' } });
+  assert.equal(f.ok, true);
+  assert.equal((await push('admin', { tbl: 'templateFiles', id: 'f1', base: f.rev, data: { id: 'f1', data: 'BBBB' } }))[0].denied, true);
+  assert.match((await push('ed', { tbl: 'templateFiles', id: 'f1', base: f.rev, deleted: true }))[0].reason, /published template uses/);
+  const [g] = await push('ed', { tbl: 'templateFiles', id: 'f2', data: { id: 'f2', data: 'AAAA' } });
+  assert.equal((await push('ed', { tbl: 'templateFiles', id: 'f2', base: g.rev, deleted: true }))[0].ok, true);
+});
+
 test('history names the person, the record and the fields', { skip }, async () => {
   const h = await call('view', 'workspace_history', org, null, 200);
   const edit = h.find((x) => x.recordId === 'r2' && x.action === 'updated');

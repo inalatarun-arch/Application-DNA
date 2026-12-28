@@ -28,6 +28,8 @@ npm run build      # type-check + production build into dist/
 - [Browser tests](e2e/README.md).
 
 ## What's new in this version
+- **Templates**: upload your own Word and Excel formats for BRDs, functional and technical designs, sign-off pages and test cases. Set them for the organisation, a team or an application, choose what fills each section, and download in your own styling. Admins decide who can publish.
+- **Test cases in Excel**: bring existing cases in, and download them in your own workbook with your own columns.
 - **Assistant**: picks the right specialist for each question, cites records inside the answer, and prepares a delivery pack (impact, missing tests, conflicting rules, risks, sign-off) in one request. You can write your own specialists and share your screen.
 - **Contradicting rules**: found by comparing numbers and wording, and with AI when you ask.
 - **Defects**: earlier defects like the open one are shown and used when looking for the cause.

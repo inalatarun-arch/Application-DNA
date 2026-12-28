@@ -165,6 +165,8 @@ export interface Project extends BaseEntity {
   moduleIds: ID[];
   functionalityIds: ID[];
   notes: ProjectNote[];
+  /** The team that runs the project; decides which team templates it uses. */
+  teamId?: ID;
 }
 
 export type RequirementKind =
@@ -227,6 +229,10 @@ export interface TestCase extends BaseEntity {
   caseType?: 'positive' | 'negative' | 'boundary';
   /** 1-based numbers of the acceptance criteria this case covers. */
   coversCriteria?: number[];
+  /** The team's own test case number, when it came from their sheet. */
+  code?: string;
+  /** Columns of the team's own test case format that the app has no field for, by column title. */
+  custom?: Record<string, string>;
 }
 
 export interface Defect extends BaseEntity {
@@ -405,7 +411,7 @@ export interface ImpactReport {
 
 // ---------- Delivery documents, traceability and approvals ----------
 
-export type DeliveryDocumentType = 'frd' | 'tdd';
+export type DeliveryDocumentType = 'brd' | 'frd' | 'tdd';
 export type DeliveryApprovalRole = 'business-analyst' | 'business-owner' | 'application-owner' | 'technical-architect' | 'project-sponsor';
 export type DeliveryApprovalDecision = 'pending' | 'approved' | 'rejected';
 
@@ -427,6 +433,8 @@ export interface DeliveryDocument extends BaseEntity {
   status: ApprovalStatus;
   generatedAt?: string;
   templateId: ID;
+  /** The template as it was when the document was written, so later template changes never touch it. Absent for the built-in formats. */
+  template?: TemplateUse;
 }
 
 export interface DeliveryApproval extends BaseEntity {
@@ -439,11 +447,106 @@ export interface DeliveryApproval extends BaseEntity {
   decidedAt?: string;
 }
 
-export interface OrganizationTemplate extends BaseEntity {
+// ------------------------------------------------------------------ templates and teams
+
+export type TemplateKind = DeliveryDocumentType | 'testcases' | 'signoff';
+export type TemplateScope = 'organisation' | 'team' | 'application';
+
+/** Where the content of a section comes from. */
+export type SectionSource =
+  | 'ai' | 'text' | 'blank' | 'details'
+  | 'requirements' | 'functional' | 'non-functional' | 'business-rules' | 'stories' | 'process-flow'
+  | 'applications' | 'functionalities' | 'components' | 'test-cases' | 'defects' | 'meetings' | 'notes' | 'approvals' | 'versions';
+
+/** One column of a table in a template and the field that fills it. "blank" stays empty, "custom" is a test case field of the team's own. */
+export interface TemplateColumn {
+  title: string;
+  field: string;
+  /** 0-based column in the uploaded spreadsheet. */
+  col?: number;
+}
+
+export interface TemplateSection {
+  id: ID;
+  level: number;
+  title: string;
+  /** For AI sections: what to write. For text sections: the text itself. */
+  guidance: string;
+  source: SectionSource;
+  required: boolean;
+  columns: TemplateColumn[];
+  /** This section and everything under it is written once for each functionality in scope. */
+  repeat?: boolean;
+  /** Position of the matching section in the uploaded Word file. */
+  wordIndex?: number;
+}
+
+export interface SheetLayout {
+  sheet: string;
+  /** 1-based row that holds the column titles. */
+  headerRow: number;
+  /** One row for each step instead of one for each test case. */
+  stepRows: boolean;
+}
+
+export interface TemplateContent {
+  sections: TemplateSection[];
+  /** Test case templates only. */
+  columns: TemplateColumn[];
+  sheet?: SheetLayout;
+  fileId?: ID;
+  fileName?: string;
+  /** What in the uploaded file will not carry over. */
+  notes: string[];
+}
+
+export interface PublishedTemplate extends TemplateContent {
   name: string;
-  type: DeliveryDocumentType;
-  markdownHeadings: string;
-  active: boolean;
+  version: number;
+  by: string;
+  at: string;
+  /** Among several published templates for the same place, the newest one here is used unless someone picks another. */
+  defaultSince: string;
+}
+
+export interface TemplateUse extends TemplateContent {
+  id: ID;
+  name: string;
+  version: number;
+}
+
+/** Records from before templates could be edited have no `kind` and are ignored. */
+export interface OrganizationTemplate extends BaseEntity, TemplateContent {
+  name: string;
+  kind: TemplateKind;
+  scope: TemplateScope;
+  /** Team or application id; empty for the whole organisation. */
+  scopeId: ID;
+  state: 'draft' | 'pending' | 'published';
+  /** Reason given when an approval was turned down. */
+  reviewNote?: string;
+  submittedBy?: string;
+  published?: PublishedTemplate;
+}
+
+/** The uploaded file behind a template. Never changed after it is saved: a new upload is a new record. */
+export interface TemplateFile extends BaseEntity {
+  templateId: ID;
+  name: string;
+  size: number;
+  /** Base64. */
+  data: string;
+}
+
+export interface Team extends BaseEntity {
+  name: string;
+  description: string;
+}
+
+export type Publisher = 'editor' | 'approver' | 'admin';
+/** The lowest role that may publish a template at each level. Everyone below it sends the template for approval. */
+export interface TemplateRules extends BaseEntity, Record<TemplateScope, Publisher> {
+  id: 'templates';
 }
 
 export interface DeliveryStory extends BaseEntity {

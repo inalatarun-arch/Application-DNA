@@ -26,10 +26,13 @@ import type {
   SettingRecord,
   TechnicalComponent,
   TestCase,
+  Team,
+  TemplateFile,
+  TemplateRules,
 } from './types';
 
 /** Bump together with a new `this.version(n)` block when the schema changes. */
-export const DB_SCHEMA_VERSION = 7;
+export const DB_SCHEMA_VERSION = 8;
 
 export class EihDatabase extends Dexie {
   applications!: Table<Application, string>;
@@ -60,6 +63,9 @@ export class EihDatabase extends Dexie {
   externalLinks!: Table<ExternalLink, string>;
   codeLinks!: Table<CodeLink, string>;
   testRuns!: Table<TestRun, string>;
+  teams!: Table<Team, string>;
+  templateFiles!: Table<TemplateFile, string>;
+  workspaceRules!: Table<TemplateRules, string>;
   outbox!: Table<OutboxEntry, string>;
   syncRevisions!: Table<SyncRevision, string>;
 
@@ -115,6 +121,13 @@ export class EihDatabase extends Dexie {
       testRuns: 'id, projectId, ranAt',
       outbox: 'key, at',
       syncRevisions: 'key',
+    });
+    // v8: templates people upload, the teams they belong to, and who may publish them.
+    this.version(8).stores({
+      organizationTemplates: 'id, kind, scope, updatedAt',
+      templateFiles: 'id, templateId',
+      teams: 'id, name',
+      workspaceRules: 'id',
     });
     installChangeLog(this);
   }

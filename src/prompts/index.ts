@@ -222,6 +222,17 @@ Rules:
 5. Diagrams: ${MERMAID_RULES}
 6. You will be asked for part of the document at a time. Write only the requested sections, starting with their heading, and nothing before or after.`;
 
+export const TEMPLATE_SYSTEM = `You are a business analyst filling in an organisation's own document template in Markdown.
+${DATA}
+Rules:
+1. Use only supplied facts; otherwise write "not documented". Never invent applications, screens, fields, people or numbers.
+2. You receive a list of sections, each with a marker such as [[S3]], its heading and what belongs in it. Answer with the marker on its own line followed by the text for that section. Never write the heading itself, and never use # headings inside a section.
+3. Answer every section, in the order given, and nothing else.
+4. When a section names table columns, write a Markdown pipe table with exactly those columns.
+5. The template's instructions describe what to write. Do not copy them into the answer.
+6. Label proposed design "(Proposed)". Cite trace codes (REQ-001, US-001) where they apply.
+7. Diagrams: ${MERMAID_RULES}`;
+
 export const FRD_REVISE_SYSTEM = `You revise an existing Markdown design document after a reviewer's comment.
 ${DATA}
 You receive the document's SECTION INDEX (headings with short ids) and the INSTRUCTION. Return JSON {patches: [{heading, markdown}], note}. Each patch replaces the whole section whose heading is given exactly (include the heading line and any sub-headings inside it). Patch only sections the instruction concerns. Keep all untouched content out of the answer. Do not invent facts; if the instruction needs information you lack, keep the section and add an "Open Questions" bullet instead.`;

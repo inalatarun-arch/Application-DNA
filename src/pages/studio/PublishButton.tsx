@@ -8,7 +8,7 @@ import { toast } from '@/lib/toast';
 import { getGatewayUrl, publishPage, saveLink, subscribeGateway } from '@/services/gateway';
 
 /** Sends the saved document to Confluence, or updates the page it was sent to before. Shown once a gateway is connected. */
-export default function PublishButton({ doc, unsaved }: { doc: DeliveryDocument | undefined; unsaved: boolean }) {
+export default function PublishButton({ doc, text, unsaved }: { doc: DeliveryDocument | undefined; /** The document as people read it, with approvals filled in. */ text: string; unsaved: boolean }) {
   const url = useSyncExternalStore(subscribeGateway, getGatewayUrl);
   const page = useLiveQuery(() => (doc ? db.externalLinks.where('entityId').equals(doc.id).filter((l) => l.system === 'confluence').first() : undefined), [doc?.id]);
   const [open, setOpen] = useState(false);
@@ -20,7 +20,7 @@ export default function PublishButton({ doc, unsaved }: { doc: DeliveryDocument 
     setBusy(true);
     setError('');
     try {
-      const made = await publishPage({ project: space, key: page?.key, title: doc.title, markdown: doc.content });
+      const made = await publishPage({ project: space, key: page?.key, title: doc.title, markdown: text });
       await saveLink({ entity: 'document', entityId: doc.id, projectId: doc.projectId, system: 'confluence', key: made.key, url: made.url, title: doc.title, status: `v${doc.version}` });
       toast(page ? 'The Confluence page is up to date.' : 'Published to Confluence.');
       setOpen(false);

@@ -64,3 +64,73 @@ export function createZip(entries: ZipEntry[]): Uint8Array {
   }
   return out;
 }
+
+export class ZipError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ZipError';
+  }
+}
+/** Limits for files people upload, so a crafted archive cannot fill the memory. */
+const MAX_ENTRIES = 3000;
+const MAX_UNPACKED = 80 * 1024 * 1024;
+
+async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
+  const reader = new Blob([data.slice().buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel();
+      throw new ZipError('The file unpacks to more than 80 MB.');
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** Unpacks an Office file. Entries keep their original order. */
+export async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end >= 0 && end > bytes.length - 66000 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw new ZipError('The file is damaged or is not an Office file.');
+  const count = v.getUint16(end + 10, true);
+  let at = v.getUint32(end + 16, true);
+  if (count > MAX_ENTRIES) throw new ZipError('The file has too many parts.');
+  const out = new Map<string, Uint8Array>();
+  let left = MAX_UNPACKED;
+  try {
+    for (let i = 0; i < count; i++) {
+      if (v.getUint32(at, true) !== 0x02014b50) throw new ZipError('The file is damaged.');
+      const flags = v.getUint16(at + 8, true);
+      const method = v.getUint16(at + 10, true);
+      const packed = v.getUint32(at + 20, true);
+      const nameLength = v.getUint16(at + 28, true);
+      const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+      const local = v.getUint32(at + 42, true);
+      at += 46 + nameLength + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+      if (name.endsWith('/')) continue;
+      if (flags & 1) throw new ZipError('The file is protected with a password.');
+      const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      const raw = bytes.subarray(start, start + packed);
+      if (method !== 0 && method !== 8) throw new ZipError('The file uses a compression this app cannot read.');
+      const data = method === 0 ? raw.slice() : await inflate(raw, left);
+      left -= data.length;
+      if (left < 0) throw new ZipError('The file unpacks to more than 80 MB.');
+      out.set(name, data);
+    }
+  } catch (e) {
+    throw e instanceof ZipError ? e : new ZipError('The file is damaged.');
+  }
+  return out;
+}

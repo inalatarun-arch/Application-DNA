@@ -24,7 +24,11 @@ You can set it up from a browser. No terminal is needed.
 | Approver | Edit, approve and reject |
 | Admin | Everything, plus members, limits and how long history is kept |
 
+Admins also manage teams and decide who may publish templates at each level (**Templates > Publishing rules**).
+
 The server enforces these. A changed or hacked browser cannot get around them.
+
+If you set up a workspace before templates existed, run `schema.sql` again. Until you do, templates and teams stay in each person's own browser.
 
 ## Company sign-in
 

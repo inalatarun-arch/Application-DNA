@@ -46,6 +46,7 @@ def section(title):
             except Exception as e:
                 line = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.startswith(REPO)][-1]
                 check(f'{title}: finished without stopping', False, f'line {line.lineno} `{line.line[:110]}`: {str(e)[:400]}')
+        run.key = fn.__name__
         return run
     return wrap
 
@@ -63,6 +64,8 @@ def rows(page, store):
     return page.evaluate(f"(s)=>{OPEN}const q=d.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{{d.close();res(q.result)}}}}}})", store)
 def put(page, store, items):
     page.evaluate(f"([s,xs])=>{OPEN}const t=d.transaction(s,'readwrite');xs.forEach(x=>t.objectStore(s).put(x));t.oncomplete=()=>{{d.close();res()}};t.onerror=()=>rej(t.error)}}}})", [store, items])
+def drop(page, store, id):
+    page.evaluate(f"([s,i])=>{OPEN}const t=d.transaction(s,'readwrite');t.objectStore(s).delete(i);t.oncomplete=()=>{{d.close();res()}}}}}})", [store, id])
 def requests():
     return [json.loads(l) for l in open(LOG)]
 def go(page, route, ms=700):

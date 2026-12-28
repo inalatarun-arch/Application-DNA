@@ -97,6 +97,10 @@ language sql stable security definer set search_path = '' as $$
   select m.role from dna.members m where m.org_id = p_org and m.user_id = auth.uid()
 $$;
 
+-- An unknown rule counts as the strictest one.
+create or replace function dna.role_rank(p_role text) returns int
+language sql immutable set search_path = '' as $$ select case p_role when 'viewer' then 0 when 'editor' then 1 when 'approver' then 2 else 3 end $$;
+
 create or replace function dna.need(p_org uuid, variadic p_roles text[]) returns text
 language plpgsql stable security definer set search_path = '' as $$
 declare v_role text := dna.role_in(p_org);
@@ -219,10 +223,11 @@ language plpgsql security definer set search_path = '' as $$
 declare
   c_tables constant text[] := array['applications','modules','screens','screenMedia','functionalities','technicalComponents','projects','requirements',
     'artifacts','testCases','defects','meetings','candidates','deliveryDocuments','deliveryDocumentVersions','deliveryApprovals','organizationTemplates',
-    'deliveryStories','requirementTraces','agents','externalLinks','codeLinks','testRuns'];
+    'deliveryStories','requirementTraces','agents','externalLinks','codeLinks','testRuns','teams','templateFiles','workspaceRules'];
   c_decided constant text[] := array['approved','rejected'];
   v_role text; v_email text := dna.my_email(); v_out jsonb := '[]'::jsonb; v_change jsonb; v_old dna.records%rowtype; v_found boolean;
   v_tbl text; v_id text; v_data jsonb; v_del boolean; v_base bigint; v_rev bigint; v_deny text; v_code text; v_was text; v_now text;
+  v_rules jsonb; v_scope text;
 begin
   v_role := dna.need(p_org, 'editor', 'approver', 'admin');
   if jsonb_typeof(p_changes) <> 'array' or jsonb_array_length(p_changes) > 200 then raise exception 'Send between 1 and 200 changes.' using errcode = '22023'; end if;
@@ -265,6 +270,29 @@ begin
         if v_was is distinct from v_now and (v_now = any (c_decided) or v_was = any (c_decided)) then v_deny := 'Only an approver or admin can approve or reject.'; end if;
         -- An editor may not rewrite what was approved while leaving the approval in place.
         if v_deny is null and v_was = 'approved' and (v_data - 'updatedAt') is distinct from (v_old.data - 'updatedAt') then v_deny := 'This is approved. Ask an approver to reopen it before changing it.'; end if;
+      end if;
+    end if;
+
+    -- Teams and publishing rules belong to admins.
+    if v_deny is null and v_tbl in ('teams', 'workspaceRules') and v_role <> 'admin' then
+      v_deny := case v_tbl when 'teams' then 'Only an admin can manage teams.' else 'Only an admin can change who publishes templates.' end;
+    end if;
+    -- Editing a draft is open to every editor. Changing what is published, or where it applies, follows the rule for that level.
+    if v_deny is null and v_tbl = 'organizationTemplates' and v_role <> 'admin' then
+      if (v_data->'published') is distinct from (case when v_found then v_old.data->'published' end)
+         or (v_found and v_old.data->'published' is not null and ((v_data->'scope') is distinct from (v_old.data->'scope') or (v_data->'scopeId') is distinct from (v_old.data->'scopeId') or (v_data->'kind') is distinct from (v_old.data->'kind'))) then
+        select r.data into v_rules from dna.records r where r.org_id = p_org and r.tbl = 'workspaceRules' and r.id = 'templates' and not r.deleted;
+        foreach v_scope in array array[v_data->>'scope', case when v_found then v_old.data->>'scope' end] loop
+          if v_scope is not null and dna.role_rank(v_role) < dna.role_rank(coalesce(v_rules->>v_scope, case v_scope when 'application' then 'editor' when 'team' then 'approver' else 'admin' end)) then
+            v_deny := 'Your role cannot publish templates at this level. Send it for approval instead.';
+          end if;
+        end loop;
+      end if;
+    end if;
+    -- An uploaded file never changes, so nobody can swap what an approved template looks like.
+    if v_deny is null and v_tbl = 'templateFiles' and v_found and not v_old.deleted then
+      if not v_del then v_deny := 'A template file cannot be changed. Upload a new one.';
+      elsif v_role <> 'admin' and exists (select 1 from dna.records r where r.org_id = p_org and r.tbl = 'organizationTemplates' and not r.deleted and r.data->'published'->>'fileId' = v_id) then v_deny := 'A published template uses this file.';
       end if;
     end if;
 

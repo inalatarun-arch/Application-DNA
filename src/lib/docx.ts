@@ -24,7 +24,7 @@ export interface DocxOptions {
   images?: Map<string, DocxImage>;
 }
 
-type Block =
+export type Block =
   | { t: 'heading'; level: number; text: string }
   | { t: 'para'; text: string; quote?: boolean }
   | { t: 'list'; ordered: boolean; items: Array<{ level: number; text: string }> }
@@ -108,11 +108,29 @@ export function parseBlocks(md: string): Block[] {
 
 // ---------------------------------------------------------------- inline
 
-interface RunStyle { b?: boolean; i?: boolean; code?: boolean; size?: number; color?: string }
+export interface RunStyle {
+  b?: boolean;
+  i?: boolean;
+  code?: boolean;
+  size?: number;
+  color?: string;
+  /** Run properties taken from someone's own Word file; everything else is added on top of them. */
+  base?: Map<string, string>;
+}
 
-function runXml(text: string, s: RunStyle): string {
+/** Word expects run properties in this order. */
+const RPR_ORDER = ['w:rStyle', 'w:rFonts', 'w:b', 'w:bCs', 'w:i', 'w:iCs', 'w:caps', 'w:smallCaps', 'w:strike', 'w:dstrike', 'w:outline', 'w:shadow', 'w:emboss', 'w:imprint', 'w:noProof', 'w:snapToGrid', 'w:vanish', 'w:webHidden', 'w:color', 'w:spacing', 'w:w', 'w:kern', 'w:position', 'w:sz', 'w:szCs', 'w:highlight', 'w:u', 'w:effect', 'w:bdr', 'w:shd', 'w:fitText', 'w:vertAlign', 'w:rtl', 'w:cs', 'w:em', 'w:lang', 'w:eastAsianLayout', 'w:specVanish', 'w:oMath'];
+function propsWithBase(s: RunStyle): string {
+  const m = new Map(s.base);
+  if (s.code) m.set('w:rFonts', '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>');
+  if (s.b) m.set('w:b', '<w:b/>');
+  if (s.i) m.set('w:i', '<w:i/>');
+  return [...m].sort((a, b) => RPR_ORDER.indexOf(a[0]) - RPR_ORDER.indexOf(b[0])).map(([, x]) => x).join('');
+}
+
+export function runXml(text: string, s: RunStyle): string {
   if (!text) return '';
-  const props =
+  const props = s.base ? propsWithBase(s) :
     (s.code ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : '') +
     (s.b ? '<w:b/>' : '') + (s.i ? '<w:i/>' : '') +
     (s.color ? `<w:color w:val="${s.color}"/>` : '') +
@@ -167,8 +185,7 @@ function tableXml(rows: string[][]): string {
   return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${CONTENT_TWIPS}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>${paragraph('', 'Normal')}`;
 }
 
-function imageXml(id: number, rId: string, img: DocxImage): string {
-  const maxEmu = 5_900_000;
+export function imageXml(id: number, rId: string, img: DocxImage, maxEmu = 5_900_000): string {
   let cx = img.width * 9525;
   let cy = img.height * 9525;
   if (cx > maxEmu) {

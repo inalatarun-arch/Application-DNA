@@ -1,9 +1,8 @@
 import { db, newId, nowIso } from './db';
-import { defaultFrdHeadings } from '@/lib/fddTemplate';
 import { getTeamConfig } from '@/services/teamSession';
 import { approvedRoles, missingRoles } from '@/lib/approvals';
 import { getSetting, setSetting } from './settings';
-import type { DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryApproval, OrganizationTemplate, DeliveryStory, RequirementTrace } from './types';
+import type { DeliveryApprovalRole, DeliveryDocument, DeliveryDocumentType, DeliveryDocumentVersion, DeliveryApproval, DeliveryStory, RequirementTrace } from './types';
 
 export const DEFAULT_APPROVAL_MATRIX = [
   { role: 'business-analyst' as const, label: 'Business Analyst' },
@@ -12,8 +11,6 @@ export const DEFAULT_APPROVAL_MATRIX = [
   { role: 'technical-architect' as const, label: 'Technical Architect' },
   { role: 'project-sponsor' as const, label: 'Project Sponsor' },
 ];
-export const DEFAULT_FRD = ['# Business Overview','# Scope','# Current Process','# Future Process','# Functional Requirements','# Non-Functional Requirements','# Assumptions','# Risks','# Process Diagrams','# Security','# Reporting','# Approval Sign-off'];
-export const DEFAULT_TDD = ['# Architecture','# Components','# Data Design','# APIs','# Integrations','# Error Handling','# Deployment','# Security','# Performance'];
 
 const APPROVAL_ROLES_KEY = 'studio.approvalRoles';
 
@@ -26,24 +23,9 @@ export async function getRequiredRoles(): Promise<DeliveryApprovalRole[]> {
 }
 export const setRequiredRoles = (roles: DeliveryApprovalRole[]) => setSetting(APPROVAL_ROLES_KEY, roles);
 
-/** Keeps the stored FRD template on the five-section FDD headings; a template the user edited is left alone. */
-export async function ensureDefaultTemplates(): Promise<void> {
-  const fdd = defaultFrdHeadings().join('\n');
-  for (const [type, headings] of [['frd', fdd], ['tdd', DEFAULT_TDD.join('\n')]] as const) {
-    const existing = await db.organizationTemplates.where('type').equals(type).first();
-    const now = nowIso();
-    if (!existing) {
-      const t: OrganizationTemplate = { id:newId(), createdAt:now, updatedAt:now, name:type==='frd'?'Default FDD template':'Default TDD template', type, markdownHeadings:headings, active:true };
-      await db.organizationTemplates.add(t);
-    } else if (type === 'frd' && existing.markdownHeadings.trim() === DEFAULT_FRD.join('\n')) {
-      await db.organizationTemplates.update(existing.id, { markdownHeadings: headings, name: 'Default FDD template', updatedAt: now });
-    }
-  }
-}
-
 export async function createDocument(projectId:string,type:DeliveryDocumentType,title:string):Promise<DeliveryDocument>{
   const now=nowIso();
-  const d:DeliveryDocument={id:newId(),projectId,type,title,version:1,content:'',status:'draft',templateId:(await db.organizationTemplates.where('type').equals(type).first())?.id ?? '',createdAt:now,updatedAt:now};
+  const d:DeliveryDocument={id:newId(),projectId,type,title,version:1,content:'',status:'draft',templateId:'',createdAt:now,updatedAt:now};
   await db.deliveryDocuments.add(d); return d;
 }
 

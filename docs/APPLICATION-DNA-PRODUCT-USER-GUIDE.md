@@ -198,7 +198,7 @@ The current application navigation contains:
 2. Applications
 3. Knowledge Graph
 4. Projects & Delivery
-5. FRD/TDD Studio
+5. Document Studio
 6. Testing & RTM
 7. Assistant
 8. Settings
@@ -846,56 +846,61 @@ These provide lightweight ways to move project information into other tools or o
 
 ---
 
-# 21. FRD/TDD Studio
+# 21. Document Studio and templates
 
-FRD/TDD Studio is the document-generation and editing workspace.
+Document Studio writes BRDs, functional designs (FDD/FRD) and technical designs (TDD). It keeps versions, collects approvals and downloads Word and Markdown.
 
-It currently supports:
+Every document follows a template. Until you add your own, the Application DNA formats are used.
 
-- Project selection.
-- FRD/TDD selection.
-- Story generation.
-- AI document generation.
-- Markdown editing.
-- Version saving.
-- Approval submission.
-- Business Owner approval/rejection.
-- Version history.
-- Markdown download.
-- RTM export.
+## Use your own template
 
-## FRD template
+1. Open **Templates** and choose **Upload a template**. Use a Word file (.docx or .dotx) for documents and sign-off pages, and an Excel file (.xlsx) for test cases. The limit is 5 MB.
+2. Choose who uses it: the whole organisation, one team or one application.
+3. Check what fills each section. The first guess comes from the headings. A section can be filled from your records, written by AI, kept as your own text, or left empty to complete by hand. For tables, choose what fills each column.
+4. Choose **Download sample** to see it with a real project. No AI is used for this.
+5. Choose **Publish**. If your role may not publish at that level, the button says **Send for approval**.
 
-The default FRD headings are:
+You can also choose **Start from our format** and change the sections in the app, with no file.
 
-1. Business Overview
-2. Scope
-3. Current Process
-4. Future Process
-5. Functional Requirements
-6. Non-Functional Requirements
-7. Assumptions
-8. Risks
-9. Process Diagrams
-10. Security
-11. Reporting
-12. Approval Sign-off
+## What is kept from a Word file
 
-## TDD template
+The cover page, styles, fonts, colours, logo, header, footer, page setup, heading numbers and the look of your tables are kept. The text under each heading is replaced.
 
-The default TDD headings cover:
+Some things are not carried over: text boxes, pictures, footnotes and comments inside sections. The app tells you when a file has any of these. Files with macros, files with a password and older .doc files are refused, with an explanation.
 
-1. Architecture
-2. Components
-3. Data Design
-4. APIs
-5. Integrations
-6. Error Handling
-7. Deployment
-8. Security
-9. Performance
+If the file has a table of contents, Word offers to update it when you open the document. Choose Yes.
 
-The organization template is stored in the database as Markdown headings.
+Headings need a Heading style in Word. Without one, the app guesses from bold and numbered lines and asks you to check.
+
+## Names that fill themselves in
+
+Write any of these on the cover, in the header or footer, or in your own text: `{{project}}`, `{{document}}`, `{{version}}`, `{{status}}`, `{{date}}`, `{{owner}}`, `{{sponsor}}`, `{{team}}`, `{{application}}`. In a Word file, `[Project Name]` and `<Project Name>` work too. Anything the app does not know is left as it is.
+
+## Which template is used
+
+The most specific one: the application's, then the team's, then the organisation's, then the Application DNA format. If a project covers two applications that each have their own, the app asks. You can always pick another for one document. The Templates page shows what each project gets.
+
+Several templates can be published for the same place. The newest one is used, unless someone chooses **Use by default** on another.
+
+## Changing a template
+
+Edits stay a draft beside the version in use until you publish them. Documents already written keep the version they were written with, and the Studio says when a newer one exists.
+
+## Who can publish
+
+Admins set this under **Templates > Publishing rules**, for each level: any editor, approvers and admins, or admins only. Everyone else sends theirs for approval. In a shared workspace the server checks the rules too.
+
+## Teams
+
+Admins add teams under **Templates > Teams**. Each project belongs to one team, or none.
+
+## Test cases in Excel
+
+On **Testing**, choose **Download Excel** to get a project's test cases in your own workbook, or **Bring in test cases** to add the ones you already have. Columns the app has no field for, such as Preconditions or Test Data, are kept with each test case, and the AI fills them when it writes new ones. Both one row per test case and one row per step are supported. Rows below the column titles are replaced in the download.
+
+## Sign-off page
+
+In Document Studio, **Sign-off page** downloads a separate Word page with the approvers, decisions and dates recorded so far. Signature columns are left empty for people to sign.
 
 ---
 
@@ -912,7 +917,7 @@ The generation prompt includes project context such as:
 - Generated stories.
 - Linked applications.
 - Current/future process information.
-- Organization template headings.
+- The sections and instructions of the template in use.
 
 The generation rules instruct Gemini to:
 
@@ -1758,7 +1763,7 @@ For a new workspace:
 13. Review extracted requirements.
 14. Generate an impact assessment.
 15. Generate a future-state flow.
-16. Open FRD/TDD Studio.
+16. Open Document Studio.
 17. Generate an FRD.
 18. Generate a test case.
 19. Open RTM.
@@ -2031,7 +2036,7 @@ The Knowledge Graph makes relationships visible.
 
 Projects make knowledge actionable.
 
-FRD/TDD Studio turns knowledge into delivery artifacts.
+Document Studio turns knowledge into delivery artifacts.
 
 Testing and RTM connect requirements to quality.
 
